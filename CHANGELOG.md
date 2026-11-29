@@ -2,13 +2,25 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## 1.0.2 - 2026-11-29
 
 ### Changed
 
 - Relayed messages and staff notes no longer carry the sender's picture, which
   took more room than a short message. The first message of a ticket still shows
   the user's picture.
+
+### Installing
+
+- Needs Python 3.12 and PostgreSQL. Keep a copy of the files on the server first.
+- Upload the source over the old files, keep `.env` and restart. Commands and
+  the database need no change.
+- This release has no signed files, so `/owner update` cannot install it. Signed
+  releases are set up as described in `docs/updating.md`.
+
+### Rolling back
+
+- Upload the copy you kept and restart. The database needs no change.
 
 ## 1.0.1 - 2026-11-29
 
