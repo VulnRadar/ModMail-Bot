@@ -139,8 +139,9 @@ async def test_a_note_is_posted_in_the_channel_only(
     assert _note_text(card) == (
         "keep an eye on [this]\u200b(https://x) @everyone"
     )
-    assert any(
-        isinstance(item, discord.ui.Thumbnail) and item.media.url == AVATAR
+    # A picture on every message would dwarf what was written.
+    assert not any(
+        isinstance(item, discord.ui.Thumbnail | discord.ui.Section)
         for item in card.walk_children()
     )
     assert card.children[0].accent_colour == NOTE_COLOR
@@ -171,7 +172,7 @@ async def test_an_empty_note_is_refused(
 def test_a_note_that_grows_continues_without_losing_text() -> None:
     text = "](" * 1500
 
-    cards = note_layouts("mod", AVATAR, text)
+    cards = note_layouts("mod", text)
 
     assert len(cards) > 1
     for card in cards:
@@ -185,7 +186,7 @@ async def test_a_note_is_in_no_transcript_and_no_close_notice(
     monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
     channel = ticket_channel()
-    (card,) = note_layouts("mod", AVATAR, "private words")
+    (card,) = note_layouts("mod", "private words")
     note = received(card)
     note.created_at = datetime.now(UTC)
     channel.history.items = [note]
@@ -200,7 +201,7 @@ async def test_a_note_is_in_no_transcript_and_no_close_notice(
 
 
 async def test_an_edit_is_never_mirrored_onto_a_note() -> None:
-    (card,) = note_layouts("mod", AVATAR, "same words")
+    (card,) = note_layouts("mod", "same words")
     note = received(card)
     note.edit = AsyncMock()
     note.author.id = BOT_ID

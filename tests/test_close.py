@@ -103,7 +103,6 @@ async def test_cards_are_kept_and_headers_and_notices_are_not(
     old_notice = discord.Embed(title="User Not Found", description="gone")
     cards = relay_layouts(
         "the_user",
-        "https://cdn.example/u.png",
         "see [this](https://x)",
         [
             discord.MediaGalleryItem("https://cdn.example/a.png"),
@@ -113,7 +112,6 @@ async def test_cards_are_kept_and_headers_and_notices_are_not(
     )
     empty = relay_layouts(
         "the_user",
-        "https://cdn.example/u.png",
         "`No Message`",
         [discord.MediaGalleryItem("https://cdn.example/e.png")],
         [],
