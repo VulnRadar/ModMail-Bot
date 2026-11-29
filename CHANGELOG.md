@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Changed
+
+- Relayed messages and staff notes no longer carry the sender's picture, which
+  took more room than a short message. The first message of a ticket still shows
+  the user's picture.
+
 ## 1.0.1 - 2026-11-29
 
 ### Security

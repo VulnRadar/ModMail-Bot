@@ -21,7 +21,6 @@ from core.ui.layouts import (
     escape,
     neutralize,
     notice,
-    profile,
     unescape,
 )
 
@@ -118,7 +117,6 @@ def _take(text: str, room: int) -> tuple[str, str]:
 
 def relay_layouts(
     author: str,
-    avatar_url: str,
     text: str,
     images: Sequence[discord.MediaGalleryItem],
     files: Sequence[str],
@@ -133,8 +131,6 @@ def relay_layouts(
     ----------
     author : str
         The name of the sender.
-    avatar_url : str
-        The picture of the sender.
     text : str
         The text of the message, which may be empty on a card with files.
     images : sequence of discord.MediaGalleryItem
@@ -165,7 +161,7 @@ def relay_layouts(
         part, text = _take(text, room)
 
         items: list[discord.ui.Item[Any]] = [  # pyright: ignore[reportExplicitAny]  # discord.py's type
-            profile(title, avatar_url, text_id=AUTHOR_ID)
+            discord.ui.TextDisplay(title, id=AUTHOR_ID)
         ]
         if part:
             items.append(discord.ui.TextDisplay(neutralize(part), id=TEXT_ID))
@@ -183,9 +179,7 @@ def relay_layouts(
     return cards
 
 
-def note_layouts(
-    author: str, avatar_url: str, text: str
-) -> list[discord.ui.LayoutView]:
+def note_layouts(author: str, text: str) -> list[discord.ui.LayoutView]:
     """
     Build the cards of a private staff note.
 
@@ -193,8 +187,6 @@ def note_layouts(
     ----------
     author : str
         The name of the staff member.
-    avatar_url : str
-        The picture of the staff member.
     text : str
         The note.
 
@@ -209,7 +201,7 @@ def note_layouts(
     while text:
         part, text = _take(text, room)
         card = box(
-            profile(title, avatar_url),
+            discord.ui.TextDisplay(title),
             discord.ui.TextDisplay(neutralize(part), id=NOTE_ID),
             discord.ui.TextDisplay(_NOTE_HINT),
         )
@@ -259,7 +251,6 @@ async def send_relayed(
             files.append(f"[{item.filename}]({item.url})")
     first, *rest = relay_layouts(
         message.author.name,
-        message.author.display_avatar.url,
         message.content or NO_MESSAGE,
         images,
         files,
@@ -397,10 +388,9 @@ async def _rewrite(
 ) -> None:
     """Put the new text on a copy, continuing in new cards if it grew."""
     text = after.content or NO_MESSAGE
-    avatar = after.author.display_avatar.url
     if copy.components:
         first, *cards = relay_layouts(
-            found.author, avatar, text, found.images, found.files
+            found.author, text, found.images, found.files
         )
         await copy.edit(view=first)
     else:
@@ -409,7 +399,5 @@ async def _rewrite(
         part, text = _take(text, _FIELD_LIMIT)
         embed.set_field_at(index, name="Message", value=neutralize(part))
         await copy.edit(embed=embed)
-        cards = (
-            relay_layouts(found.author, avatar, text, [], []) if text else []
-        )
+        cards = relay_layouts(found.author, text, [], []) if text else []
     await _send_chain(destination, cards, copy)

@@ -7,7 +7,7 @@ import pytest
 
 from core.config import FOOTER_TEXT, MAIN_COLOR
 from core.transcript import NO_MESSAGE
-from core.ui.layouts import notice
+from core.ui.layouts import box, notice, profile
 from core.ui.relay import (
     AUTHOR_ID,
     FILES_ID,
@@ -62,12 +62,11 @@ async def test_a_card_shows_the_author_text_images_and_files() -> None:
     assert isinstance(box, discord.ui.Container)
     assert box.accent_colour == MAIN_COLOR
     assert _part(view, AUTHOR_ID) == "**the\\_user**"
-    thumbnail = next(
-        item
+    # A picture on every message would dwarf what was written.
+    assert not any(
+        isinstance(item, discord.ui.Thumbnail | discord.ui.Section)
         for item in view.walk_children()
-        if isinstance(item, discord.ui.Thumbnail)
     )
-    assert thumbnail.media.url == message.author.display_avatar.url
     assert _part(view, TEXT_ID) == "**hi**"
     gallery = view.find_item(IMAGES_ID)
     assert isinstance(gallery, discord.ui.MediaGallery)
@@ -176,16 +175,32 @@ async def test_a_card_holds_exactly_what_a_message_can() -> None:
 
 
 def test_the_no_message_marker_is_never_cut_in_half() -> None:
-    [empty] = relay_layouts("u", "https://x/a.png", "a", [], [])
+    [empty] = relay_layouts("u", "a", [], [])
     room = 4000 - empty.content_length() + 1
     entry = f"[a](https://x/{'b' * (room - 20)})"
 
-    [view] = relay_layouts("u", "https://x/a.png", NO_MESSAGE, [], [entry])
+    [view] = relay_layouts("u", NO_MESSAGE, [], [entry])
 
     within_limits(view)
     relayed = read_relayed(received(view))
     assert relayed is not None
     assert (relayed.text, relayed.files) == ("", [entry])
+
+
+def test_a_card_posted_with_a_picture_is_still_read() -> None:
+    # Open tickets hold cards from before the picture was left out.
+    old = discord.ui.LayoutView()
+    old.add_item(
+        box(
+            profile("**the\\_user**", "https://x/a.png", text_id=AUTHOR_ID),
+            discord.ui.TextDisplay("hi", id=TEXT_ID),
+        )
+    )
+
+    relayed = read_relayed(received(old))
+
+    assert relayed is not None
+    assert (relayed.author, relayed.text) == ("the_user", "hi")
 
 
 async def test_ten_images_fit() -> None:

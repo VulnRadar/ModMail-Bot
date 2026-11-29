@@ -425,11 +425,7 @@ class NoteModal(discord.ui.Modal, title="Staff note"):
             )
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        for card in note_layouts(
-            interaction.user.name,
-            interaction.user.display_avatar.url,
-            self.text.value,
-        ):
+        for card in note_layouts(interaction.user.name, self.text.value):
             await channel.send(
                 view=card, allowed_mentions=discord.AllowedMentions.none()
             )
