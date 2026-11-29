@@ -1,0 +1,2 @@
+# Signature fixtures are compared byte for byte.
+tests/fixtures/** -text

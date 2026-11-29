@@ -1,0 +1,203 @@
+[project]
+name = "modmail"
+version = "1.0.1"
+description = "VulnRadar ModMail: a Discord bot that turns direct messages into staff tickets"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "cryptography>=50.0.2",
+    "discord-py>=2.7.1",
+    "pyfiglet>=1.0.4",
+    "python-dotenv>=1.2.2",
+]
+
+[tool.modmail]
+# The oldest launcher.py that can run this version. Raise it together with
+# LAUNCHER_VERSION when a release needs a newer launcher.
+min-launcher = 1
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["tests"]
+# A deprecation or resource warning fails the run.
+filterwarnings = [
+    "error",
+    # shortcut: discord.py still imports audioop on Python 3.12, remove
+    # this line when the bot moves to Python 3.13.
+    "ignore:'audioop' is deprecated:DeprecationWarning:discord.player",
+]
+
+[tool.ruff]
+line-length = 79
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "D", "DTZ", "E", "EM",
+    "ERA", "F", "FBT", "FURB", "G", "I", "INP", "ISC", "LOG", "N", "PERF",
+    "PIE", "PL", "PT", "PTH", "Q", "RET", "RSE", "RUF", "S", "SIM", "SLF",
+    "T10", "T20", "TC", "TID", "TRY", "UP", "W",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest uses bare asserts, literal expected values and descriptive names.
+"tests/*" = ["D103", "FBT001", "PLR2004", "S101"]
+# shortcut: older files still break these rules. Never add to this list;
+# drop an entry when its file is rewritten.
+"backend/base_db.py" = [
+    "ANN401",
+    "ARG004",
+    "D100",
+    "D102",
+    "E501",
+    "EM102",
+    "INP001",
+    "TRY003",
+]
+"backend/base_pg.py" = [
+    "ANN401",
+    "ASYNC109",
+    "D100",
+    "D205",
+    "D400",
+    "E501",
+    "G004",
+    "INP001",
+    "PLR0913",
+    "TC003",
+]
+"backend/cache.py" = ["D100", "INP001"]
+"backend/errors.py" = ["ANN401", "D100", "D200", "INP001", "N818"]
+"backend/tickets_db.py" = [
+    "BLE001",
+    "D200",
+    "E501",
+    "G004",
+    "INP001",
+    "PLR0913",
+    "TRY300",
+    "TRY400",
+]
+"cogs/commands/modmail.py" = ["INP001"]
+"cogs/commands/owner.py" = ["INP001"]
+"cogs/workers/modmail_handler.py" = ["INP001"]
+"core/__init__.py" = ["D104"]
+"core/bot.py" = ["D100", "D401", "E501", "EM101", "ERA001", "T201", "TRY003"]
+"core/config.py" = ["D100", "E501"]
+"core/cooldown.py" = [
+    "B012",
+    "D100",
+    "D101",
+    "D205",
+    "D400",
+    "D401",
+    "DTZ005",
+    "E501",
+    "FBT001",
+    "FBT002",
+    "S101",
+    "S311",
+    "SIM105",
+    "UP040",
+]
+"core/emojis.py" = ["D100"]
+"core/functions/info_cmds.py" = ["D100", "DTZ006", "E501", "INP001", "TC002"]
+"core/functions/owner_cmds.py" = [
+    "D100",
+    "EM101",
+    "INP001",
+    "TC002",
+    "TRY003",
+]
+"core/mention_tree.py" = ["D100", "D101", "E501"]
+"core/utils.py" = [
+    "D100",
+    "DTZ005",
+    "E501",
+    "PTH103",
+    "PTH104",
+    "PTH107",
+    "PTH110",
+    "PTH118",
+    "PTH204",
+    "PTH208",
+]
+"core/views/modmail_views.py" = ["INP001"]
+"core/views/owner_views.py" = [
+    "ARG002",
+    "BLE001",
+    "D100",
+    "DTZ005",
+    "DTZ006",
+    "E501",
+    "INP001",
+    "PLR0912",
+    "PLR0913",
+    "PLR2004",
+    "PTH112",
+    "PTH118",
+    "PTH204",
+    "PTH208",
+    "RUF005",
+    "S110",
+    "S606",
+    "TC001",
+    "TC004",
+    "TRY300",
+]
+"main.py" = [
+    "ASYNC230",
+    "D100",
+    "D401",
+    "EM101",
+    "G004",
+    "PTH123",
+    "PTH208",
+    "T201",
+    "TRY003",
+    "TRY401",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = 72
+
+[tool.basedpyright]
+include = [
+    "main.py",
+    "launcher.py",
+    "backend",
+    "cogs",
+    "core",
+    "tests",
+    "tools",
+]
+typeCheckingMode = "recommended"
+# discord.py calls return the sent message, which is rarely needed.
+reportUnusedCallResult = false
+
+# Tests stand in for Discord with mocks, which are untyped by nature.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportAny = false
+reportExplicitAny = false
+reportUnknownLambdaType = false
+reportUnknownMemberType = false
+reportUnusedParameter = false

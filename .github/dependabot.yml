@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # Releases younger than this are not proposed.
+    cooldown:
+      default-days: 3
+    # requirements.txt is exported from the lock file. Left to edit it, Dependabot
+    # changes it for packages the lock file does not move.
+    exclude-paths:
+      - requirements.txt
+    allow:
+      - dependency-type: direct
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]

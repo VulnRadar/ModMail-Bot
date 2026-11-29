@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS misc_blacklist(
+    user_id BIGINT PRIMARY KEY,
+    reason TEXT
+);
+
+-- THIS TABLE IS FOR BLACK LISTING USERS FROM ALL COMMANDS.
+
+CREATE TABLE IF NOT EXISTS perm_blacklist(
+    user_id BIGINT PRIMARY KEY,
+    reason TEXT
+);

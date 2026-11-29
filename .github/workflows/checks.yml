@@ -1,0 +1,123 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays, so new advisories show up without a code change.
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # By event too, so a push never cancels the weekly run.
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - run: uv lock --check
+      - run: uv sync --frozen
+      - name: requirements.txt matches the lock
+        run: >-
+          diff
+          <(uv export --no-dev --frozen | grep -v '^ *#')
+          <(grep -v '^ *#' requirements.txt)
+      - run: uv run --frozen ruff check
+      - run: uv run --frozen ruff format --check
+      - run: uv run --frozen basedpyright
+      - run: uv run --frozen pytest
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: Production install shows no warnings
+        run: |
+          uv sync --no-dev --frozen 2>&1 | tee "$RUNNER_TEMP/install.log"
+          if grep -iE "warning|deprecat" "$RUNNER_TEMP/install.log"; then
+            exit 1
+          fi
+      - name: Install with pip, as the hosting panel does
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pip"
+          "$RUNNER_TEMP/pip/bin/pip" install -U --prefix "$RUNNER_TEMP/local" \
+            --no-warn-script-location -r requirements.txt 2>&1 \
+            | tee "$RUNNER_TEMP/pip.log"
+          if grep -E "^(WARNING|DEPRECATION)" "$RUNNER_TEMP/pip.log"; then
+            exit 1
+          fi
+          PYTHONPATH="$RUNNER_TEMP/local/lib/python3.12/site-packages" \
+            "$RUNNER_TEMP/pip/bin/python" -c \
+            "import asyncpg, discord, dotenv, pyfiglet
+          from cryptography.hazmat.primitives.asymmetric import ed25519"
+      # The flags launcher.py uses. A pin without a wheel fails here.
+      - name: Install with pip, as the updater does
+        run: |
+          "$RUNNER_TEMP/pip/bin/python" -s -m pip install --isolated \
+            --no-input --disable-pip-version-check --require-hashes --no-deps \
+            --only-binary=:all: --target "$RUNNER_TEMP/target" \
+            -r requirements.txt 2>&1 | tee "$RUNNER_TEMP/target.log"
+          if grep -E "^(WARNING|DEPRECATION)" "$RUNNER_TEMP/target.log"; then
+            exit 1
+          fi
+          PYTHONPATH="$RUNNER_TEMP/target" \
+            "$RUNNER_TEMP/pip/bin/python" -s -c \
+            "import asyncpg, discord, dotenv, pyfiglet
+          from cryptography.hazmat.primitives.asymmetric import ed25519"
+      - name: Known vulnerabilities
+        run: |
+          uv export --frozen --all-groups --no-emit-project \
+            > "$RUNNER_TEMP/requirements.txt"
+          uvx --exclude-newer "$(date -u -d '3 days ago' +%FT%TZ)" \
+            pip-audit==2.10.1 --strict --require-hashes --disable-pip \
+            -r "$RUNNER_TEMP/requirements.txt"
+      - name: Newer versions, for information
+        run: uv tree --frozen --outdated --depth 1
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the whole history
+        env:
+          VERSION: "8.30.1"
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose .
