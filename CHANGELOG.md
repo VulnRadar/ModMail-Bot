@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Changed
+
+- The license is stated as GPL-3.0-only, in `pyproject.toml` and the README.
+
 ## 1.0.2 - 2026-11-29
 
 ### Changed
