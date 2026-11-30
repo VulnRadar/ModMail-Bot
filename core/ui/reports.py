@@ -17,6 +17,7 @@ _TITLE_LIMIT = 250
 _FENCE = "```"
 # The innermost calls, where the error happened.
 _CALLS = 8
+_ROOT = Path(__file__).resolve().parents[2]
 
 
 def print_error(heading: str, error: BaseException) -> None:
@@ -34,6 +35,29 @@ def print_error(heading: str, error: BaseException) -> None:
     traceback.print_exception(error, file=sys.stderr)
 
 
+def place(filename: str) -> str:
+    """
+    Name a source file without the folders of the server.
+
+    Parameters
+    ----------
+    filename : str
+        The path of the file.
+
+    Returns
+    -------
+    str
+        The path inside a library or the bot, otherwise its last two parts.
+    """
+    path = Path(filename)
+    parts = path.parts
+    if "site-packages" in parts:
+        return "/".join(parts[parts.index("site-packages") + 1 :])
+    if path.is_relative_to(_ROOT):
+        return path.relative_to(_ROOT).as_posix()
+    return "/".join(parts[-2:])
+
+
 def _cause(error: BaseException) -> str:
     """
     Name an error and the calls that led to it, without its message.
@@ -44,9 +68,10 @@ def _cause(error: BaseException) -> str:
     if isinstance(error, app_commands.CommandInvokeError):
         error = error.original
     lines = [f"{type(error).__qualname__} (the message is in the console)"]
-    for call in traceback.extract_tb(error.__traceback__)[-_CALLS:]:
-        where = "/".join(Path(call.filename).parts[-3:])
-        lines.append(f"{where}:{call.lineno} in {call.name}")
+    lines.extend(
+        f"{place(call.filename)}:{call.lineno} in {call.name}"
+        for call in traceback.extract_tb(error.__traceback__)[-_CALLS:]
+    )
     return "\n".join(lines)
 
 
@@ -77,12 +102,10 @@ async def send_report(
     if not isinstance(channel, discord.abc.Messageable):
         _logger.warning("LOG_CHANNEL takes no messages: %s", title)
         return
-    trace = error.__traceback__
     text = (
         f"{context}\nError caused by-\nAuthor Name: {interaction.user}"
         f"\nAuthor ID: {interaction.user.id}\n"
         f"\nError Type-\n{type(error)}\n"
-        f"\nError Type Description-\n{trace.tb_frame if trace else None}\n"
         f"\nCause-\n{_cause(error)}"
     )
     title = title[:_TITLE_LIMIT]

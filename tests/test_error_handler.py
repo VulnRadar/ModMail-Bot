@@ -1,6 +1,7 @@
 """What users and the log channel are told when a command fails."""
 
 import logging
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import discord
@@ -10,8 +11,10 @@ from discord import app_commands
 from core import Bot
 from core.config import LOG_CHANNEL
 from core.extensions.error_handler import ErrorHandler
+from core.ui import reports
 from tests.ui_helpers import PRESSER, interaction, report, shown
 
+ROOT = Path(__file__).resolve().parent.parent
 TOKEN = "MTAx.not-a-real-token"  # noqa: S105 (not a real token)
 PRIVATE = f"password=hunter2 {TOKEN} the user wrote: my address is here"
 APOLOGY = (
@@ -129,7 +132,6 @@ async def test_the_report_says_who_what_and_where() -> None:
         "Author Name: someone",
         f"Author ID: {PRESSER}",
         "<class 'discord.app_commands.errors.CommandInvokeError'>",
-        "Error Type Description-\n<frame ",
         "ValueError",
         "test_error_handler.py",
         "in _raise",
@@ -154,6 +156,35 @@ async def test_the_report_never_repeats_what_the_error_said(
     text = report(item)
     for private in (TOKEN, "hunter2", "my address", "password"):
         assert private not in text
+
+
+async def test_the_report_names_no_folder_of_the_server() -> None:
+    command = _command("modmail", "close")
+    item = interaction()
+    item.command = command
+
+    await _handler().on_error(item, _invoke_error(command))
+
+    text = report(item)
+    for folder in (str(ROOT), ROOT.as_posix(), ROOT.parent.name, "<frame "):
+        assert folder not in text
+    assert "tests/test_error_handler.py:" in text
+
+
+@pytest.mark.parametrize(
+    ("filename", "shown"),
+    [
+        (
+            "/home/c/.local/lib/python3.12/site-packages/discord/ui/view.py",
+            "discord/ui/view.py",
+        ),
+        ("/usr/local/lib/python3.12/asyncio/tasks.py", "asyncio/tasks.py"),
+    ],
+)
+def test_a_library_is_named_without_its_folder(
+    filename: str, shown: str
+) -> None:
+    assert reports.place(filename) == shown
 
 
 async def test_a_long_traceback_still_fits() -> None:
