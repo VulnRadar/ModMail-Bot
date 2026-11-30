@@ -254,6 +254,19 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
                 )
             )
             return
+        except discord.HTTPException:
+            _logger.exception("Discord refused a message to %s", user_id)
+            await channel.send(
+                view=notice(
+                    "Message Not Delivered",
+                    (
+                        "Discord refused your message, so it was not sent to "
+                        "the user."
+                    ),
+                    error=True,
+                )
+            )
+            return
         await message.add_reaction(GREEN_CHECK)
 
 

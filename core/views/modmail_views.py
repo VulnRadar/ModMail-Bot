@@ -1,5 +1,6 @@
 """The screens a ticket is opened, annotated and closed with."""
 
+import contextlib
 import logging
 from datetime import datetime
 from typing import final, override
@@ -166,15 +167,27 @@ class TicketOptionsView(BaseLayout):
         # Closing waits for this, so the first message makes the transcript
         async with delivery_lock(channel.id):
             if header is not None:
-                await channel.send(
-                    view=header,
-                    allowed_mentions=discord.AllowedMentions(
-                        everyone=False,
-                        users=False,
-                        replied_user=False,
-                        roles=[discord.Object(MODMAIL_STAFF_PING)],
-                    ),
-                )
+                try:
+                    await channel.send(
+                        view=header,
+                        allowed_mentions=discord.AllowedMentions(
+                            everyone=False,
+                            users=False,
+                            replied_user=False,
+                            roles=[discord.Object(MODMAIL_STAFF_PING)],
+                        ),
+                    )
+                except discord.HTTPException as error:
+                    _logger.exception(
+                        "Discord refused the ticket header of %s", user.id
+                    )
+                    # Without it nobody is pinged: start over next time.
+                    with contextlib.suppress(discord.HTTPException):
+                        await channel.delete()
+                    await self.initial_message.channel.send(
+                        view=refused_notice(error)
+                    )
+                    return
             try:
                 await send_relayed(channel, self.initial_message)
             except (discord.HTTPException, PartialDeliveryError) as error:

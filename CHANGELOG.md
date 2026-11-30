@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Staff are told when Discord refuses a reply. A new ticket whose first
+  message is refused is removed and the user is told, instead of leaving a
+  channel that pinged nobody.
 - A lost database connection is retried on the same pool. Before, each
   failure opened another pool of ten connections.
 
