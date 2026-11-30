@@ -432,6 +432,21 @@ async def test_the_control_panel_looks_as_before(
     assert not await view.interaction_check(interaction(2))
 
 
+async def test_the_panel_outlives_the_command_that_opened_it() -> None:
+    # The command's own reply can be edited for 15 minutes only. The message
+    # a press carries is edited with the bot's login, which does not expire.
+    panel = owner_views.ControlPanelView(MagicMock(), OWNER, "x")
+    panel.message = reply = MagicMock()
+    stranger = interaction(OWNER + 1)
+
+    assert not await panel.interaction_check(stranger)
+    assert panel.message is reply
+
+    press = interaction(OWNER)
+    assert await panel.interaction_check(press)
+    assert panel.message is press.message
+
+
 async def test_a_refreshed_panel_keeps_its_buttons(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

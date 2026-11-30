@@ -952,6 +952,27 @@ class ControlPanelView(BaseLayout):
         ]
         self.add_item(box(self._text, *rows))
 
+    @override
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        """
+        Let only the owner who opened the panel press it.
+
+        Parameters
+        ----------
+        interaction : Interaction
+            The press.
+
+        Returns
+        -------
+        bool
+            Whether the press counts.
+        """
+        allowed = await super().interaction_check(interaction)
+        if allowed and interaction.message is not None:
+            # The command's own reply can be edited for 15 minutes only.
+            self.message: discord.Message | None = interaction.message
+        return allowed
+
     async def refresh(self) -> None:
         """Show the cogs as they are now, if the panel's message is known."""
         if self.message is not None:

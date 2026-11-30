@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The control panel can still update itself when it has been in use for more
+  than 15 minutes.
 - A blacklisted user gets the notice at most once in two minutes, not for
   every direct message.
 - Staff are told when Discord refuses a reply. A new ticket whose first
