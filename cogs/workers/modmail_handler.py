@@ -141,12 +141,7 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
     async def _from_user(self, message: discord.Message) -> None:
         """Handle a direct message: relay it, or offer to open a ticket."""
         if await is_blacklisted_message(message):
-            try:
-                await message.author.send(view=blacklist_notice())
-            except discord.Forbidden:
-                _logger.info(
-                    "Could not tell %s about the blacklist", message.author.id
-                )
+            await self._tell_blacklisted(message)
             return
 
         guild = self.bot.get_guild(MODMAIL_SERVER_ID)
@@ -170,6 +165,28 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
                 await message.channel.send(view=refused_notice(error))
                 return
             await message.add_reaction(GREEN_CHECK)
+
+    async def _tell_blacklisted(self, message: discord.Message) -> None:
+        # One notice in a while: otherwise every message draws one.
+        allowed, _ = CoolDown.check(
+            interaction=message,  # pyright: ignore[reportArgumentType]
+            user=message.author,
+            command="blacklisted",
+        )
+        if not allowed:
+            return
+        CoolDown.add(
+            interaction=message,  # pyright: ignore[reportArgumentType]
+            time_=120,
+            user=message.author,
+            command="blacklisted",
+        )
+        try:
+            await message.author.send(view=blacklist_notice())
+        except discord.Forbidden:
+            _logger.info(
+                "Could not tell %s about the blacklist", message.author.id
+            )
 
     async def _offer_ticket(self, message: discord.Message) -> None:
         valid = CoolDown.check(

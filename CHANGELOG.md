@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- A blacklisted user gets the notice at most once in two minutes, not for
+  every direct message.
 - Staff are told when Discord refuses a reply. A new ticket whose first
   message is refused is removed and the user is told, instead of leaving a
   channel that pinged nobody.
