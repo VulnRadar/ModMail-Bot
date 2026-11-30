@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 - The license is stated as GPL-3.0-only, in `pyproject.toml` and the README.
 
+### Fixed
+
+- A lost database connection is retried on the same pool. Before, each
+  failure opened another pool of ten connections.
+
 ## 1.0.2 - 2026-11-29
 
 ### Changed

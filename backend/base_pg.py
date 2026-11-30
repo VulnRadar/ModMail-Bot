@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 from asyncpg import ConnectionDoesNotExistError, Pool, connection, protocol
 
-from backend.base_db import BaseData
-
 if TYPE_CHECKING:
     from asyncpg import Connection
 
@@ -18,34 +16,13 @@ _logger: logging.Logger = logging.getLogger(__name__)
 
 
 class BasePool(Pool):
-    """
-    A connection pool subclass that supports automatic reconnection
-    and method re-execution on connection failures.
-    """
+    """A connection pool that tries a query again after a lost connection."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """
-        Initialize the BasePool instance and store connection parameters.
-
-        Parameters
-        ----------
-        *args : Any
-            Positional arguments forwarded to the parent Pool class.
-        **kwargs : Any
-            Keyword arguments forwarded to the parent Pool class.
-            Expected keys include 'host', 'database', 'port', 'user',
-            'password' and 'ssl'.
-        """
         # asyncpg ships no types for the pool's arguments
         super().__init__(*args, **kwargs)  # pyright: ignore[reportAny]
-        self.__host: str | None = kwargs.get("host")
-        self.__database: str | None = kwargs.get("database")
-        self.__port: int | None = kwargs.get("port")
-        self.__user: str | None = kwargs.get("user")
-        self.__password: str | None = kwargs.get("password")
-        self.__ssl: str | None = kwargs.get("ssl")
 
-    async def __reconnect_execution(
+    async def __retry_once(  # pyright: ignore[reportAny]  # no types
         self,
         method: Callable[..., Awaitable[Any]],
         *args: Any,
@@ -54,8 +31,8 @@ class BasePool(Pool):
         """|coro|
 
         Calls and awaits the method with passed args & kwargs.
-        If the database connection fails, it attempts to reconnect once
-        and re-executes the passed method.
+        If the connection was lost, it waits a moment and calls it once more.
+        The pool opens a new connection in place of the lost one.
 
         Parameters
         ----------
@@ -66,31 +43,11 @@ class BasePool(Pool):
             return await method(*args, **kwargs)
         except ConnectionDoesNotExistError:
             _logger.warning(
-                f"Failed to connect to DB while executing method: {method.__name__}. "
-                "Attempting to create new pool connection..."
+                "Lost the database connection in %s. Trying once more.",
+                method.__name__,
             )
             await asyncio.sleep(3)
-            BaseData.db_connection = await create_base_pool(
-                host=self.__host,
-                database=self.__database,
-                port=self.__port,
-                user=self.__user,
-                password=self.__password,
-                ssl=self.__ssl,
-                max_inactive_connection_lifetime=0,
-            )
-            _logger.warning(
-                "Successfully created pool connection. "
-                f"Attempting to re-execute method: {method.__name__}"
-            )
-
-            result = await method(*args, **kwargs)
-
-            _logger.warning(
-                f"Successfully re-executed method: {method.__name__}."
-            )
-
-            return result
+            return await method(*args, **kwargs)  # pyright: ignore[reportAny]
 
     @override
     async def execute(
@@ -113,7 +70,7 @@ class BasePool(Pool):
         str
             The status string returned by the database.
         """
-        return await self.__reconnect_execution(
+        return await self.__retry_once(
             super().execute,  # pyright: ignore[reportUnknownArgumentType]
             query,
             *args,
@@ -147,7 +104,7 @@ class BasePool(Pool):
         list[Any]
             A list of records fetched from the database.
         """
-        return await self.__reconnect_execution(
+        return await self.__retry_once(
             super().fetch,  # pyright: ignore[reportUnknownArgumentType]
             query,
             *args,
@@ -182,7 +139,7 @@ class BasePool(Pool):
         Any
             A single record fetched from the database.
         """
-        return await self.__reconnect_execution(
+        return await self.__retry_once(
             super().fetchrow,  # pyright: ignore[reportUnknownArgumentType]
             query,
             *args,
