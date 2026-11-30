@@ -451,6 +451,40 @@ async def test_a_refused_first_message_is_reported(
     assert flow.initial.add_reaction.await_count == 0
 
 
+async def test_staff_hear_that_discord_refused_their_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    channel = ticket_channel()
+    world = World(channel, monkeypatch)
+    world.relay.side_effect = refused()
+    person = member(USER_ID)
+    channel.guild.get_member.side_effect = lambda _: person
+    message = world.staff_message()
+
+    await world.handler.on_message(message)
+
+    text = said(channel.send)
+    assert "Message Not Delivered" in text
+    assert "was not sent to the user" in text
+    assert message.add_reaction.await_count == 0
+
+
+async def test_a_refused_header_leaves_no_silent_ticket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A channel without its header pings nobody.
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.channel.send.side_effect = refused()
+    flow.channel.delete = AsyncMock()
+
+    await flow.run()
+
+    flow.channel.delete.assert_awaited_once()
+    assert flow.relay.await_count == 0
+    assert "not delivered" in said(flow.initial.channel.send)
+    assert flow.initial.add_reaction.await_count == 0
+
+
 async def test_staff_hear_that_only_part_of_a_reply_arrived(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
