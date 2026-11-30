@@ -26,8 +26,21 @@ from core.views.modmail_views import (
     TicketOptionsView,
     ticket_header,
 )
-from tests.conftest import USER_ID, member, said, text_of, ticket_channel
-from tests.helpers import World, button, forbidden, refused, within_limits
+from tests.conftest import (
+    USER_ID,
+    member,
+    said,
+    text_of,
+    ticket_channel,
+)
+from tests.helpers import (
+    World,
+    button,
+    forbidden,
+    history_message,
+    refused,
+    within_limits,
+)
 from tests.ui_helpers import interaction
 
 TYPES = {
@@ -483,6 +496,21 @@ async def test_a_refused_header_leaves_no_silent_ticket(
     assert flow.relay.await_count == 0
     assert "not delivered" in said(flow.initial.channel.send)
     assert flow.initial.add_reaction.await_count == 0
+
+
+async def test_a_new_ticket_that_got_a_message_is_not_removed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A second direct message can arrive before the header is refused.
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.channel.send.side_effect = refused()
+    flow.channel.delete = AsyncMock()
+    flow.channel.history.items = [history_message("already here")]
+
+    await flow.run()
+
+    flow.channel.delete.assert_not_awaited()
+    assert "not delivered" in said(flow.initial.channel.send)
 
 
 async def test_staff_hear_that_only_part_of_a_reply_arrived(

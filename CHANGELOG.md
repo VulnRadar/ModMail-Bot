@@ -16,7 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   every direct message.
 - Staff are told when Discord refuses a reply. A new ticket whose first
   message is refused is removed and the user is told, instead of leaving a
-  channel that pinged nobody.
+  channel that pinged nobody. A channel that already holds a message stays.
 - A lost database connection is retried on the same pool. Before, each
   failure opened another pool of ten connections.
 

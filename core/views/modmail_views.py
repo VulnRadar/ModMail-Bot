@@ -181,9 +181,11 @@ class TicketOptionsView(BaseLayout):
                     _logger.exception(
                         "Discord refused the ticket header of %s", user.id
                     )
-                    # Without it nobody is pinged: start over next time.
+                    # Without it nobody is pinged: start over next time,
+                    # unless a message has reached the channel meanwhile.
                     with contextlib.suppress(discord.HTTPException):
-                        await channel.delete()
+                        if not [m async for m in channel.history(limit=1)]:
+                            await channel.delete()
                     await self.initial_message.channel.send(
                         view=refused_notice(error)
                     )
