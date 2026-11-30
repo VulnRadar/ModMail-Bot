@@ -22,8 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Security
 
-- Error reports in the log channel no longer show where the bot's files are
-  on the server.
+- Reports about a failed command, button or form no longer show where the
+  bot's files are on the server.
 
 ## 1.0.2 - 2026-11-29
 
