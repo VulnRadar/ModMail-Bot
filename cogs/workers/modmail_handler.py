@@ -96,20 +96,32 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
         after : discord.Message
             The message as it is now.
         """
-        if before.author.bot or self.bot.user is None:
+        if (
+            before.author.bot
+            or self.bot.user is None
+            or await is_blacklisted_message(after)
+        ):
             return
 
+        ticket: discord.TextChannel | None = None
         destination: discord.abc.Messageable | None = None
         if isinstance(before.channel, discord.DMChannel):
             guild = self.bot.get_guild(MODMAIL_SERVER_ID)
             if guild is not None:
-                destination = find_ticket_channel(guild, before.author.id)
+                ticket = find_ticket_channel(guild, before.author.id)
+                destination = ticket
         elif isinstance(before.channel, discord.TextChannel):
             member = self._ticket_member(before.channel)
             if member:
+                ticket = before.channel
                 destination = await member.create_dm()
 
-        if destination is not None:
+        # What may not be sent now may not be changed either.
+        if (
+            destination is not None
+            and ticket is not None
+            and not is_closing(ticket.id)
+        ):
             await mirror_edit(destination, self.bot.user.id, before, after)
 
     @commands.Cog.listener()
