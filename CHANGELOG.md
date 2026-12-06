@@ -2,6 +2,25 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Fixed
+
+- A full ticket category no longer stops new tickets: the bot adds another
+  category with the same permissions. A ticket that cannot be opened is
+  reported to the user.
+
+### Security
+
+- An owner who restarts or stops the bot just after an update reported
+  healthy no longer undoes the update. A crash still does. Upload the new
+  `launcher.py` by hand: updates never replace it.
+- Transcripts leave out what other bots and webhooks posted in the ticket,
+  which the user was never sent and can read on the dashboard.
+- Editing a direct message or a reply no longer changes its copy for a
+  blacklisted user, or while the ticket is closing, even when the close starts
+  while the edit waits.
+
 ## 1.0.3 - 2026-11-29
 
 ### Changed

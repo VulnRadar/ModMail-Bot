@@ -167,6 +167,24 @@ async def test_a_failed_save_keeps_the_ticket_working(
     assert world.relay.await_count == 1
 
 
+async def test_other_bots_are_left_out_of_the_transcript(
+    monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    # What another bot posts in a ticket never reached the user, who can
+    # read the transcript.
+    channel = ticket_channel()
+    channel.history.items = [
+        history_message("from staff"),
+        history_message("warnings of the user", author_id=99),
+    ]
+    channel.history.items[1].author.bot = True
+    world = World(channel, monkeypatch)
+
+    await world.close()
+
+    assert store.texts("10") == ["from staff"]
+
+
 async def test_nothing_is_relayed_while_closing(
     monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:

@@ -145,11 +145,13 @@ newest source first. You may delete the `updater` folder afterwards.
 
 Every command and its outcome is posted to the log channel.
 
-The new version is rolled back when it stops before it is confirmed, for any
-reason, when it has not sent its start message within 120 seconds, or when the
+The new version is rolled back when it stops with an error before it is
+confirmed, when it has not sent its start message within 120 seconds, or when the
 server is stopped during the trial. The previous version starts again and posts
 why, with the exit code and the last lines of the error output. Passwords, tokens
-and keys from `.env` are replaced with `[hidden]` in that message.
+and keys from `.env` are replaced with `[hidden]` in that message. A restart or
+shutdown asked for in Discord after the new version has reported healthy is not
+an error: it keeps the update.
 
 To be told about new releases at each start, set `UPDATE_CHECK_ON_START` to
 `True`. It only posts a message and never installs.
