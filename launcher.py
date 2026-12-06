@@ -873,6 +873,12 @@ class Supervisor:
         healthy = False
         while self._stop is None:
             if child.poll() is not None:
+                # Stopped or restarted on purpose after it reported healthy.
+                if (
+                    child.returncode in (0, RESTART_EXIT_CODE)
+                    and health.exists()
+                ):
+                    return None
                 return (
                     f"ended with exit code {child.returncode} before it was "
                     "confirmed"

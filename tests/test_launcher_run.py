@@ -163,6 +163,43 @@ def test_a_trial_that_ends_early_is_rolled_back(
     assert str(code) in found["message"]
 
 
+def test_a_healthy_trial_that_is_stopped_is_kept(tmp_path: Path) -> None:
+    # An owner may stop the bot at any time: that is not a failed update.
+    home = _trial(tmp_path, "healthy()\nsys.exit(0)")
+
+    assert _run(home) == 0
+
+    state = launcher.read_state(home)
+    assert (state.current, state.trial) == ("1.1.0", None)
+    assert names(home) == ["1.1.0"]
+
+
+def test_a_healthy_trial_that_is_restarted_is_kept(tmp_path: Path) -> None:
+    home = _trial(
+        tmp_path,
+        """
+        if count() == 1:
+            healthy()
+            sys.exit(75)
+        sys.exit(0)
+        """,
+    )
+
+    assert _run(home) == 0
+
+    state = launcher.read_state(home)
+    assert (state.current, state.trial) == ("1.1.0", None)
+    assert names(home) == ["1.1.0", "1.1.0"]
+
+
+def test_a_healthy_trial_that_crashes_is_rolled_back(tmp_path: Path) -> None:
+    home = _trial(tmp_path, "healthy()\nsys.exit(1)")
+
+    assert _run(home) == 0
+
+    assert _rolled_back(home)["exit_code"] == 1
+
+
 def test_an_import_error_is_reported_with_its_traceback(
     tmp_path: Path,
 ) -> None:

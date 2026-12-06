@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Security
 
+- An owner who restarts or stops the bot just after an update reported
+  healthy no longer undoes the update. A crash still does. Upload the new
+  `launcher.py` by hand: updates never replace it.
 - Transcripts leave out what other bots and webhooks posted in the ticket,
   which the user was never sent and can read on the dashboard.
 - Editing a direct message or a reply no longer changes its copy for a
