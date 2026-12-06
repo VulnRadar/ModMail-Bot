@@ -230,6 +230,11 @@ async def _transcript(
             discord.MessageType.reply,
         ):
             continue
+        # Other bots and webhooks said nothing the user was sent.
+        if message.author.bot and (
+            bot.user is None or message.author.id != bot.user.id
+        ):
+            continue
 
         author_id = str(message.author.id)
         author_member = channel.guild.get_member(message.author.id)

@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Security
 
+- Transcripts leave out what other bots and webhooks posted in the ticket,
+  which the user was never sent and can read on the dashboard.
 - Editing a direct message or a reply no longer changes its copy for a
   blacklisted user, or while the ticket is closing.
 
