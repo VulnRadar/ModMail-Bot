@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   category with the same permissions. A ticket that cannot be opened is
   reported to the user.
 
+### Security
+
+- Editing a direct message or a reply no longer changes its copy for a
+  blacklisted user, or while the ticket is closing.
+
 ## 1.0.3 - 2026-11-29
 
 ### Changed
