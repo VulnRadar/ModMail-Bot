@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Fixed
+
+- A full ticket category no longer stops new tickets: the bot adds another
+  category with the same permissions. A ticket that cannot be opened is
+  reported to the user.
+
 ## 1.0.3 - 2026-11-29
 
 ### Changed

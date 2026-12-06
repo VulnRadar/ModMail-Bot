@@ -3,7 +3,7 @@
 import contextlib
 import logging
 from datetime import datetime
-from typing import final, override
+from typing import TYPE_CHECKING, final, override
 
 import discord
 
@@ -17,7 +17,7 @@ from core.config import (
 )
 from core.cooldown import CoolDown
 from core.emojis import GREEN_CHECK
-from core.tickets import delivery_lock, is_closing
+from core.tickets import delivery_lock, find_ticket_channel, is_closing
 from core.ui.layouts import box, heading, notice, profile
 from core.ui.relay import (
     PartialDeliveryError,
@@ -27,10 +27,15 @@ from core.ui.relay import (
 )
 from core.ui.views import BaseLayout, answer_and_report
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 _logger: logging.Logger = logging.getLogger(__name__)
 
 # Fixed, so that the button on old ticket headers works after a restart.
 CLOSE_BUTTON_ID = "modmail:close_ticket"
+# Discord allows this many channels in a category.
+_CATEGORY_LIMIT = 50
 # Room for the roles in a header, well inside what a message can hold.
 _ROLES_LIMIT = 1000
 
@@ -45,6 +50,33 @@ _TICKET_TYPES: tuple[tuple[str, str, str, str], ...] = (
     ("project_discussion", "Project Discussion", "Discuss a project", "📞"),
     ("other_inquiries", "Other inquiries", "Other inquiries", "📬"),
 )
+
+
+async def _category_with_room(guild: discord.Guild) -> discord.CategoryChannel:
+    """Find a ticket category with room, or add one with the same access."""
+    categories = [
+        category
+        for category in guild.categories
+        if category.name == MODMAIL_CATEGORY_NAME
+    ]
+    for category in categories:
+        if len(category.channels) < _CATEGORY_LIMIT:
+            return category
+    overwrites: Mapping[
+        discord.Role | discord.Member | discord.Object,
+        discord.PermissionOverwrite,
+    ]
+    if categories:
+        overwrites = categories[-1].overwrites
+    else:
+        hidden = discord.PermissionOverwrite(read_messages=False)
+        overwrites = {
+            guild.default_role: hidden,
+            guild.me: discord.PermissionOverwrite(read_messages=True),
+        }
+    return await guild.create_category(
+        name=MODMAIL_CATEGORY_NAME, overwrites=overwrites
+    )
 
 
 def _member(bot: discord.Client, user_id: int) -> discord.Member | None:
@@ -138,27 +170,28 @@ class TicketOptionsView(BaseLayout):
         if guild is None or member is None:
             return  # the answer to the confirmation said why
 
-        category = discord.utils.get(
-            guild.categories, name=MODMAIL_CATEGORY_NAME
-        )
-        if not category:
-            category = await guild.create_category(
-                name=MODMAIL_CATEGORY_NAME,
-                overwrites={
-                    guild.default_role: discord.PermissionOverwrite(
-                        read_messages=False
-                    ),
-                    guild.me: discord.PermissionOverwrite(read_messages=True),
-                },
-            )
-
         header: discord.ui.LayoutView | None = None
-        channel = discord.utils.get(category.text_channels, topic=str(user.id))
-        if not channel:
+        channel = find_ticket_channel(guild, user.id)
+        if channel is None:
             ticket_id = await get_next_ticket_id()
-            channel = await category.create_text_channel(
-                name=f"{user.name}-{ticket_id}", topic=str(user.id)
-            )
+            try:
+                category = await _category_with_room(guild)
+                channel = await category.create_text_channel(
+                    name=f"{user.name}-{ticket_id}", topic=str(user.id)
+                )
+            except discord.HTTPException:
+                _logger.exception("Could not open a ticket for %s", user.id)
+                await self.initial_message.channel.send(
+                    view=notice(
+                        "No Ticket Opened",
+                        (
+                            "A ticket could not be opened right now. Please "
+                            "send your message again in a little while."
+                        ),
+                        error=True,
+                    )
+                )
+                return
             header = ticket_header(ticket_id, user, member, ticket_type)
         elif is_closing(channel.id):
             await self.initial_message.channel.send(view=undelivered_notice())

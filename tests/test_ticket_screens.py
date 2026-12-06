@@ -106,6 +106,7 @@ class _Flow:
         category.text_channels = [self.channel] if existing else []
         category.create_text_channel = AsyncMock(return_value=self.channel)
         guild.categories = [category]
+        guild.text_channels = [self.channel] if existing else []
         self.category = category
         self.bot = MagicMock()
         self.bot.get_guild.return_value = guild
@@ -461,6 +462,56 @@ async def test_a_refused_first_message_is_reported(
     text = said(flow.initial.channel.send)
     assert "not delivered" in text
     assert ("Only part of" in text) is bool(arrived)
+    assert flow.initial.add_reaction.await_count == 0
+
+
+async def test_a_full_category_gets_a_sibling_with_the_same_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Discord allows 50 channels in a category: more would block every user.
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.category.channels = [MagicMock()] * 50
+    flow.category.overwrites = {"a role": "its access"}
+    sibling = MagicMock(spec=discord.CategoryChannel)
+    sibling.create_text_channel = AsyncMock(return_value=flow.channel)
+    guild = flow.channel.guild
+    guild.create_category = AsyncMock(return_value=sibling)
+
+    await flow.run()
+
+    guild.create_category.assert_awaited_once_with(
+        name=MODMAIL_CATEGORY_NAME, overwrites=flow.category.overwrites
+    )
+    flow.category.create_text_channel.assert_not_awaited()
+    sibling.create_text_channel.assert_awaited_once()
+    assert flow.relay.await_count == 1
+
+
+async def test_a_category_with_room_is_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.category.channels = [MagicMock()] * 49
+    guild = flow.channel.guild
+    guild.create_category = AsyncMock()
+
+    await flow.run()
+
+    flow.category.create_text_channel.assert_awaited_once()
+    guild.create_category.assert_not_awaited()
+
+
+@pytest.mark.parametrize("cause", [refused(), forbidden()])
+async def test_a_ticket_that_cannot_be_opened_is_reported(
+    cause: discord.HTTPException, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.category.create_text_channel.side_effect = cause
+
+    await flow.run()
+
+    assert "could not be opened" in said(flow.initial.channel.send)
+    assert flow.relay.await_count == 0
     assert flow.initial.add_reaction.await_count == 0
 
 
