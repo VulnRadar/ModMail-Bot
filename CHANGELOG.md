@@ -2,7 +2,11 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## 1.0.4 - 2026-12-06
+
+### Changed
+
+- Updated cryptography to 51.0.0.
 
 ### Fixed
 
@@ -20,6 +24,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - Editing a direct message or a reply no longer changes its copy for a
   blacklisted user, or while the ticket is closing, even when the close starts
   while the edit waits.
+
+### Installing
+
+- Needs Python 3.12 and PostgreSQL. Keep a copy of the files on the server first.
+- Upload the source over the old files, including `launcher.py`, and keep
+  `.env`. Updates from Discord never replace `launcher.py`, so it has to be
+  uploaded by hand. Restart. Commands and the database need no change, and the
+  host installs the new cryptography from `requirements.txt` at the start.
+- This release has no signed files, so `/owner update` cannot install it. Signed
+  releases are set up as described in `docs/updating.md`.
+
+### Rolling back
+
+- Upload the copy you kept and restart. The database needs no change.
 
 ## 1.0.3 - 2026-11-29
 
