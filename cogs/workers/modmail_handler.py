@@ -116,13 +116,13 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
                 ticket = before.channel
                 destination = await member.create_dm()
 
-        # What may not be sent now may not be changed either.
-        if (
-            destination is not None
-            and ticket is not None
-            and not is_closing(ticket.id)
-        ):
-            await mirror_edit(destination, self.bot.user.id, before, after)
+        if destination is None or ticket is None:
+            return
+        # What may not be sent now may not be changed either. A close reads
+        # the history once it holds the lock, so check again inside it.
+        async with delivery_lock(ticket.id):
+            if not is_closing(ticket.id):
+                await mirror_edit(destination, self.bot.user.id, before, after)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:

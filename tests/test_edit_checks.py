@@ -1,12 +1,14 @@
 """An edit changes a copy only where a new message would be relayed."""
 
+import asyncio
+from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
 
 from cogs.workers import modmail_handler
-from core.tickets import closing
+from core.tickets import closing, delivery_lock
 from tests.conftest import ticket_channel
 from tests.helpers import World
 
@@ -59,5 +61,27 @@ async def test_a_closing_ticket_changes_nothing(
 
     with closing(channel.id):
         await world.handler.on_message_edit(before, _after(before))
+
+    mirrored.assert_not_awaited()
+
+
+async def test_an_edit_waiting_for_a_delivery_stops_if_the_ticket_closes(
+    monkeypatch: pytest.MonkeyPatch, mirrored: AsyncMock
+) -> None:
+    # The close reads the history once it holds the lock: an edit that was
+    # waiting for it must not change anything afterwards.
+    channel = ticket_channel()
+    world = World(channel, monkeypatch)
+    before = world.staff_message()
+    stack = ExitStack()
+
+    async with delivery_lock(channel.id):
+        waiting = asyncio.create_task(
+            world.handler.on_message_edit(before, _after(before))
+        )
+        await asyncio.sleep(0.05)
+        stack.enter_context(closing(channel.id))
+    await waiting
+    stack.close()
 
     mirrored.assert_not_awaited()
