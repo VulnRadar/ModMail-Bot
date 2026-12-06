@@ -147,7 +147,8 @@ Every command and its outcome is posted to the log channel.
 
 The new version is rolled back when it stops before it is confirmed, for any
 reason, when it has not sent its start message within 120 seconds, or when the
-server is stopped during the trial. The previous version starts again and posts
+server is stopped during the trial. A restart or shutdown asked for in Discord
+after the new version has reported healthy keeps it: only a crash rolls it back. The previous version starts again and posts
 why, with the exit code and the last lines of the error output. Passwords, tokens
 and keys from `.env` are replaced with `[hidden]` in that message.
 
