@@ -6,9 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Security
 
-- The checks audit the packages every day, not weekly, and `tools/release.py`
-  refuses to build a release whose `requirements.txt` holds a package with
-  a known vulnerability.
+- The checks audit the packages every day, not weekly. A release is made by a
+  job that runs when a tag of a commit on main is pushed: it audits the lock
+  file and `requirements.txt` and publishes nothing if a package has a known
+  vulnerability. `tools/release.py` audits too before it builds signed files,
+  which are now added to the release of the tag.
 
 ## 1.0.4 - 2026-12-06
 

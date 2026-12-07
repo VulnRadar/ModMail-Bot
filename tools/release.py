@@ -206,29 +206,8 @@ def _signers_of_a_usable_release(
     return cast("Sequence[str]", signers)
 
 
-def build(root: Path, tag: str, key: Path) -> list[str]:
-    """
-    Write the release files into ``dist/<tag>`` and sign the manifest.
-
-    Parameters
-    ----------
-    root : Path
-        The repository.
-    tag : str
-        The version tag, such as v1.1.0.
-    key : Path
-        The private signing key.
-
-    Returns
-    -------
-    list of str
-        The command that would publish the release.
-
-    Raises
-    ------
-    ReleaseError
-        If the tag or the key is not ready, or signing fails.
-    """
+def _ready(root: Path, tag: str) -> tuple[str, str]:
+    # The tag exists and names the version of pyproject.toml.
     if not _TAG.fullmatch(tag):
         message = f"{tag!r} is not a tag like v1.2.3."
         raise ReleaseError(message)
@@ -250,11 +229,87 @@ def build(root: Path, tag: str, key: Path) -> list[str]:
     if stated != version:
         message = f"pyproject.toml at {tag} states version {stated!r}."
         raise ReleaseError(message)
-    needed = min_launcher(pyproject)
+    return version, pyproject
+
+
+def _notes(root: Path, tag: str, version: str) -> str:
     notes = changelog_section(_tagged_file(root, tag, "CHANGELOG.md"), version)
     if notes is None:
         message = f"CHANGELOG.md at {tag} has no notes for {version}."
         raise ReleaseError(message)
+    return notes
+
+
+def publish(root: Path, tag: str) -> None:
+    """
+    Audit the packages of a tag and make its GitHub release.
+
+    The release has the changelog section as its notes and no files. A signed
+    release gets its files afterwards, from ``build``.
+
+    Parameters
+    ----------
+    root : Path
+        The repository.
+    tag : str
+        The version tag, such as v1.1.0.
+
+    Raises
+    ------
+    ReleaseError
+        If the tag is not ready, a package has a known vulnerability, or the
+        release could not be made.
+    """
+    version, _ = _ready(root, tag)
+    notes = _notes(root, tag, version)
+    _audit(root, tag)
+    with tempfile.TemporaryDirectory() as folder:
+        written = Path(folder) / "notes.md"
+        written.write_bytes(f"{notes}\n".encode())
+        done = _run(
+            "gh",
+            "release",
+            "create",
+            tag,
+            "--repo",
+            REPOSITORY,
+            "--verify-tag",
+            "--title",
+            tag,
+            "--notes-file",
+            str(written),
+        )
+    if done.returncode != 0:
+        message = f"gh could not make the release, so {tag} was not published."
+        raise ReleaseError(message)
+
+
+def build(root: Path, tag: str, key: Path) -> list[str]:
+    """
+    Write the release files into ``dist/<tag>`` and sign the manifest.
+
+    Parameters
+    ----------
+    root : Path
+        The repository.
+    tag : str
+        The version tag, such as v1.1.0.
+    key : Path
+        The private signing key.
+
+    Returns
+    -------
+    list of str
+        The command that adds the files to the release of the tag.
+
+    Raises
+    ------
+    ReleaseError
+        If the tag or the key is not ready, or signing fails.
+    """
+    version, pyproject = _ready(root, tag)
+    needed = min_launcher(pyproject)
+    notes = _notes(root, tag, version)
     signers = _signers_of_a_usable_release(root, tag, needed)
     _audit(root, tag)
     key = key.expanduser().resolve()
@@ -332,19 +387,16 @@ def build(root: Path, tag: str, key: Path) -> list[str]:
         path.relative_to(root).as_posix()
         for path in (archive, manifest, signed_file)
     ]
+    # The release itself is made by the release job when the tag is pushed.
     return [
         "gh",
         "release",
-        "create",
+        "upload",
         tag,
         *files,
         "--repo",
         REPOSITORY,
-        "--verify-tag",
-        "--title",
-        tag,
-        "--notes-file",
-        written.relative_to(root).as_posix(),
+        "--clobber",
     ]
 
 
@@ -365,20 +417,42 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         The exit code.
     """
     parser = argparse.ArgumentParser(
-        description="Build and sign a release. Nothing is published."
+        description=(
+            "Build and sign a release, or with --publish audit it and make "
+            "its GitHub release."
+        )
     )
     parser.add_argument("tag", help="the version tag, such as v1.1.0")
     parser.add_argument(
-        "--key", required=True, type=Path, help="the private signing key"
+        "--key", type=Path, help="the private signing key, to sign a release"
+    )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="audit the tag and make its release (the release job does this)",
     )
     options = parser.parse_args(argv)
     tag = cast("str", options.tag)
+    key = cast("Path | None", options.key)
+    publishing = cast("bool", options.publish)
+    if publishing == (key is not None):
+        parser.error("give either --key or --publish")
+    if publishing:
+        try:
+            publish(root.resolve(), tag)
+        except (ReleaseError, OSError, ValueError) as error:
+            sys.stderr.write(f"Nothing was published: {error}\n")
+            return 1
+        sys.stdout.write(f"Published {tag}.\n")
+        return 0
     try:
-        command = build(root.resolve(), tag, cast("Path", options.key))
+        command = build(root.resolve(), tag, cast("Path", key))
     except (ReleaseError, OSError, ValueError) as error:
         sys.stderr.write(f"No release was built: {error}\n")
         return 1
-    advice = "Check the files, push the tag, then run this from the"
+    advice = (
+        "Check the files, then add them to the release of the tag from the"
+    )
     lines = (
         f"Built dist/{tag}. Nothing has been published.",
         f"{advice} repository root:",

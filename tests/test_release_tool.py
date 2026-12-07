@@ -164,9 +164,9 @@ def test_a_release_is_built_signed_and_never_published(
     notes = (out / "notes.md").read_text(encoding="utf-8")
     assert notes == "### Added\n\n- The thing in this release.\n"
     shown = capsys.readouterr().out
-    assert "gh release create v1.1.0" in shown
-    assert "--title v1.1.0" in shown
-    assert "--notes-file" in shown
+    # The tag's release is made by the release job; the files join it.
+    assert "gh release upload v1.1.0" in shown
+    assert "--clobber" in shown
     for name in ("modmail-1.1.0.zip", "release.json", "release.json.sig"):
         assert name in shown
     assert all(
@@ -242,6 +242,109 @@ def test_the_audit_checks_the_requirements_of_the_tag(
     assert command[0] == "uvx"
     assert "pip-audit==2.10.1" in command
     assert {"--strict", "--require-hashes", "--disable-pip"} <= set(command)
+
+
+def _publishing(
+    monkeypatch: pytest.MonkeyPatch, code: int = 0
+) -> list[tuple[list[str], str]]:
+    """Record the gh commands instead of running them."""
+    made: list[tuple[list[str], str]] = []
+    real = release._run  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    def run(
+        program: str, *arguments: str
+    ) -> subprocess.CompletedProcess[bytes]:
+        if program != "gh":
+            return real(program, *arguments)
+        notes = Path(arguments[arguments.index("--notes-file") + 1])
+        made.append(([program, *arguments], notes.read_text("utf-8")))
+        return subprocess.CompletedProcess([], code)
+
+    monkeypatch.setattr(release, "_run", run)
+    return made
+
+
+def test_publishing_audits_and_then_makes_the_release(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    audited: list[str],
+) -> None:
+    made = _publishing(monkeypatch)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 0
+
+    assert audited == ["v1.1.0"]
+    ((command, notes),) = made
+    assert command == [
+        "gh",
+        "release",
+        "create",
+        "v1.1.0",
+        "--repo",
+        release.REPOSITORY,
+        "--verify-tag",
+        "--title",
+        "v1.1.0",
+        "--notes-file",
+        command[command.index("--notes-file") + 1],
+    ]
+    assert notes == "### Added\n\n- The thing in this release.\n"
+    assert "Published v1.1.0." in capsys.readouterr().out
+    assert not (repo / "dist").exists()
+
+
+def test_a_vulnerable_release_is_not_published(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    made = _publishing(monkeypatch)
+
+    def refuse(_root: Path, _tag: str) -> None:
+        message = "pip-audit found a known vulnerability."
+        raise release.ReleaseError(message)
+
+    monkeypatch.setattr(release, "_audit", refuse)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 1
+
+    assert not made
+    assert "pip-audit found" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tag", ["v9.9.9", "1.1.0"])
+def test_only_a_real_tag_is_published(
+    tag: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = _publishing(monkeypatch)
+
+    assert release.main([tag, "--publish"], root=repo) == 1
+
+    assert not made
+
+
+def test_a_failed_publish_is_reported(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _publishing(monkeypatch, code=1)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 1
+
+    assert "was not published" in capsys.readouterr().err
+
+
+def test_a_release_is_made_with_a_key_or_published_not_both(
+    repo: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(SystemExit):
+        release.main(
+            ["v1.1.0", "--publish", "--key", str(tmp_path)], root=repo
+        )
+    with pytest.raises(SystemExit):
+        release.main(["v1.1.0"], root=repo)
 
 
 @pytest.mark.parametrize(

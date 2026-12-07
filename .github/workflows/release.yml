@@ -1,0 +1,52 @@
+name: release
+
+# Every release is made here, after the packages are audited. Pushing a tag
+# of a commit on main is what publishes.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_VERSION: "0.13.9"
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: The tag is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Audit the lock file
+        run: |
+          uv export --frozen --all-groups --no-emit-project \
+            > "$RUNNER_TEMP/requirements.txt"
+          uvx --exclude-newer "$(date -u -d '3 days ago' +%FT%TZ)" \
+            pip-audit==2.10.1 --strict --require-hashes --disable-pip \
+            -r "$RUNNER_TEMP/requirements.txt"
+      - name: Audit the requirements and make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen --no-dev tools/release.py "$GITHUB_REF_NAME" --publish

@@ -85,12 +85,15 @@ ticket and close it.
 - [ ] Set the new version in `pyproject.toml`, run `uv lock`, and regenerate
       `requirements.txt` if it changed. The bot shows the version in its status.
 - [ ] Move the "Unreleased" notes in `CHANGELOG.md` under the version.
-- [ ] Merge, tag the merge commit `v<version>` and push the tag.
-- [ ] Build and sign: `uv run tools/release.py v<version> --key <path>`. It runs
+- [ ] Merge, tag the merge commit `v<version>` and push the tag. The release job
+      audits the packages and makes the release: the title is the tag alone and
+      the text is that version's changelog section. It makes none when a
+      package has a known vulnerability.
+- [ ] To install it from Discord, build and sign:
+      `uv run tools/release.py v<version> --key <path>`. It runs
       `ssh-keygen -Y sign -n modmail-release` with your Ed25519 key.
-- [ ] Publish with the `gh release create` command it prints. The title is the
-      tag alone, the text is that version's changelog section, and the three
-      files it built are attached.
+- [ ] Add the three files it built with the `gh release upload` command it
+      prints.
 
 ## Rollback
 

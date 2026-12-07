@@ -1,0 +1,43 @@
+"""The release job runs on tags only, with the least it needs."""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RELEASE = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+
+
+def test_it_runs_on_version_tags_only() -> None:
+    triggers = RELEASE.split("\npermissions:", 1)[0]
+
+    assert re.search(
+        r"^on:\n  push:\n    tags: \[\"v\*\"\]\n", triggers, re.MULTILINE
+    )
+    assert "branches" not in triggers
+    assert "pull_request" not in RELEASE
+
+
+def test_only_the_job_may_write() -> None:
+    top, job = RELEASE.split("\njobs:", 1)
+
+    assert "contents: read" in top
+    assert "write" not in top
+    assert job.count("contents: write") == 1
+    assert "id-token" not in RELEASE
+
+
+def test_every_action_is_pinned_and_keeps_no_credentials() -> None:
+    uses = re.findall(r"uses: (\S+)", RELEASE)
+
+    assert uses
+    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", name) for name in uses)
+    assert RELEASE.count("persist-credentials: false") == len(
+        re.findall(r"actions/checkout@", RELEASE)
+    )
+
+
+def test_it_checks_the_tag_the_lock_and_the_release() -> None:
+    assert "merge-base --is-ancestor" in RELEASE
+    assert "pip-audit" in RELEASE
+    assert "tools/release.py" in RELEASE
+    assert "--publish" in RELEASE
