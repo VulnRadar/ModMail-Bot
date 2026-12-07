@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Security
+
+- The checks audit the packages every day, not weekly, and `tools/release.py`
+  refuses to build a release whose `requirements.txt` holds a package with
+  a known vulnerability.
+
 ## 1.0.4 - 2026-12-06
 
 ### Changed

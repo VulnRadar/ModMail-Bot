@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Mondays, so new advisories show up without a code change.
-    - cron: "23 6 * * 1"
+    # Every day, so new advisories show up without a code change.
+    - cron: "23 6 * * *"
   workflow_dispatch:
 
 permissions:

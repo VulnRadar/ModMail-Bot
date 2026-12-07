@@ -55,6 +55,22 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
+# The real check, kept apart from the stand-in every other test gets.
+AUDIT = release._audit  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.fixture(autouse=True)
+def audited(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Skip the network: a release is audited by the tests below."""
+    seen: list[str] = []
+
+    def audit(_root: Path, tag: str) -> None:
+        seen.append(tag)
+
+    monkeypatch.setattr(release, "_audit", audit)
+    return seen
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Make a repository with a tagged version 1.1.0."""
@@ -158,6 +174,74 @@ def test_a_release_is_built_signed_and_never_published(
     )
     signing = next(command for command in ran if "-Y" in command)
     assert signing[1:5] == ["-Y", "sign", "-n", "modmail-release"]
+
+
+def test_a_release_is_audited_before_it_is_built(
+    repo: Path, tmp_path: Path, audited: list[str]
+) -> None:
+    key, public = make_key(tmp_path)
+    _trust(repo, public)
+
+    assert _cut(repo, key) == 0
+
+    assert audited == ["v1.1.0"]
+
+
+def test_a_release_with_a_known_vulnerability_is_not_built(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    key, public = make_key(tmp_path)
+    _trust(repo, public)
+
+    def refuse(_root: Path, _tag: str) -> None:
+        message = "pip-audit found a known vulnerability."
+        raise release.ReleaseError(message)
+
+    monkeypatch.setattr(release, "_audit", refuse)
+
+    assert _cut(repo, key) == 1
+
+    assert "pip-audit found" in capsys.readouterr().err
+    assert not (repo / "dist").exists()
+
+
+@pytest.mark.parametrize(("code", "refused"), [(0, False), (1, True)])
+def test_the_audit_checks_the_requirements_of_the_tag(
+    code: int,
+    refused: bool,
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[tuple[str, ...], str]] = []
+    real = release._run  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    def audit(
+        program: str, *arguments: str
+    ) -> subprocess.CompletedProcess[bytes]:
+        if program != "uvx":
+            return real(program, *arguments)
+        file = Path(arguments[arguments.index("-r") + 1])
+        asked.append(((program, *arguments), file.read_text("utf-8")))
+        return subprocess.CompletedProcess([], code)
+
+    monkeypatch.setattr(release, "_run", audit)
+    # The working tree changes after the tag: only the tag counts.
+    (repo / "requirements.txt").write_text("something else\n")
+
+    if refused:
+        with pytest.raises(release.ReleaseError, match="never ships"):
+            AUDIT(repo, "v1.1.0")
+    else:
+        AUDIT(repo, "v1.1.0")
+
+    ((command, text),) = asked
+    assert text == "# nothing to install\n"
+    assert command[0] == "uvx"
+    assert "pip-audit==2.10.1" in command
+    assert {"--strict", "--require-hashes", "--disable-pip"} <= set(command)
 
 
 @pytest.mark.parametrize(

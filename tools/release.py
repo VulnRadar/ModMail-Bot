@@ -16,8 +16,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -30,6 +32,8 @@ from core.updater import UpdateError, signature  # noqa: E402
 REPOSITORY = "VulnRadar/ModMail-Bot"
 NAMESPACE = "modmail-release"
 MAX_ARCHIVE = 50 * 1024 * 1024
+# The version CI audits with, so both give the same answer.
+_PIP_AUDIT = "pip-audit==2.10.1"
 _TAG = re.compile(r"v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}")
 
 
@@ -145,6 +149,35 @@ def changelog_section(text: str, version: str) -> str | None:
     return notes.strip() or None
 
 
+def _audit(root: Path, tag: str) -> None:
+    # What the host installs is requirements.txt of the tag: a release never
+    # ships a package with a known vulnerability.
+    with tempfile.TemporaryDirectory() as folder:
+        requirements = Path(folder) / "requirements.txt"
+        requirements.write_bytes(
+            _tagged_file(root, tag, "requirements.txt").encode("utf-8")
+        )
+        # Not the newest tools of the last three days, as in CI.
+        cutoff = datetime.now(UTC) - timedelta(days=3)
+        done = _run(
+            "uvx",
+            "--exclude-newer",
+            cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            _PIP_AUDIT,
+            "--strict",
+            "--require-hashes",
+            "--disable-pip",
+            "-r",
+            str(requirements),
+        )
+    if done.returncode != 0:
+        message = (
+            f"pip-audit found a known vulnerability in requirements.txt at "
+            f"{tag}, or could not run. A release never ships one."
+        )
+        raise ReleaseError(message)
+
+
 def _signers_of_a_usable_release(
     root: Path, tag: str, needed: int
 ) -> Sequence[str]:
@@ -223,6 +256,7 @@ def build(root: Path, tag: str, key: Path) -> list[str]:
         message = f"CHANGELOG.md at {tag} has no notes for {version}."
         raise ReleaseError(message)
     signers = _signers_of_a_usable_release(root, tag, needed)
+    _audit(root, tag)
     key = key.expanduser().resolve()
     if not key.is_file():
         message = f"The key file {key} does not exist."
