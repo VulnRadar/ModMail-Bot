@@ -12,6 +12,7 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,9 +47,22 @@ def _run(program: str, *arguments: str) -> subprocess.CompletedProcess[bytes]:
     if found is None:
         message = f"{program} is not installed."
         raise ReleaseError(message)
+    # Only gh may see the token: pip-audit fetches packages of its own.
+    environment = (
+        None
+        if program == "gh"
+        else {
+            name: value
+            for name, value in os.environ.items()
+            if name not in {"GH_TOKEN", "GITHUB_TOKEN"}
+        }
+    )
     # Output is captured for git only: ssh-keygen may ask for a passphrase.
     return subprocess.run(  # noqa: S603 (git or ssh-keygen, no shell)
-        [found, *arguments], capture_output=program == "git", check=False
+        [found, *arguments],
+        capture_output=program == "git",
+        check=False,
+        env=environment,
     )
 
 
@@ -278,6 +292,8 @@ def publish(root: Path, tag: str) -> None:
             tag,
             "--notes-file",
             str(written),
+            # Without files it must not become the release a bot updates from.
+            "--latest=false",
         )
     if done.returncode != 0:
         message = f"gh could not make the release, so {tag} was not published."
@@ -458,6 +474,7 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
         f"{advice} repository root:",
         "",
         " ".join(command),
+        f"gh release edit {tag} --repo {REPOSITORY} --latest",
     )
     sys.stdout.write("\n".join(lines) + "\n")
     return 0

@@ -92,8 +92,8 @@ ticket and close it.
 - [ ] To install it from Discord, build and sign:
       `uv run tools/release.py v<version> --key <path>`. It runs
       `ssh-keygen -Y sign -n modmail-release` with your Ed25519 key.
-- [ ] Add the three files it built with the `gh release upload` command it
-      prints.
+- [ ] Add the three files it built and make the release the latest one with
+      the two `gh` commands it prints.
 
 ## Rollback
 

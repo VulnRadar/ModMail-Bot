@@ -167,6 +167,8 @@ def test_a_release_is_built_signed_and_never_published(
     # The tag's release is made by the release job; the files join it.
     assert "gh release upload v1.1.0" in shown
     assert "--clobber" in shown
+    assert "gh release edit v1.1.0" in shown
+    assert shown.rstrip().endswith("--latest")
     for name in ("modmail-1.1.0.zip", "release.json", "release.json.sig"):
         assert name in shown
     assert all(
@@ -288,10 +290,43 @@ def test_publishing_audits_and_then_makes_the_release(
         "v1.1.0",
         "--notes-file",
         command[command.index("--notes-file") + 1],
+        # Without files it must not become the release a bot updates from.
+        "--latest=false",
     ]
     assert notes == "### Added\n\n- The thing in this release.\n"
     assert "Published v1.1.0." in capsys.readouterr().out
     assert not (repo / "dist").exists()
+
+
+def test_only_gh_gets_the_github_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pip-audit fetches its own packages: they must never see the token.
+    seen: dict[str, dict[str, str] | None] = {}
+
+    def record(
+        command: list[str], **options: dict[str, str] | None
+    ) -> subprocess.CompletedProcess[bytes]:
+        seen[Path(command[0]).stem] = options.get("env")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("GH_TOKEN", "first-value")
+    monkeypatch.setenv("GITHUB_TOKEN", "second-value")
+
+    def which(program: str) -> str:
+        return f"/bin/{program}"
+
+    monkeypatch.setattr(shutil, "which", which)
+    monkeypatch.setattr(subprocess, "run", record)
+
+    release._run("uvx", "pip-audit")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    release._run("gh", "release", "list")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    audit_env = seen["uvx"]
+    assert audit_env is not None
+    assert "GH_TOKEN" not in audit_env
+    assert "GITHUB_TOKEN" not in audit_env
+    assert seen["gh"] is None
 
 
 def test_a_vulnerable_release_is_not_published(

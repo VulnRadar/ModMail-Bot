@@ -58,10 +58,11 @@ def asset_names(version: str) -> tuple[str, str, str]:
     return f"{NAME}-{version}.zip", MANIFEST, SIGNATURE
 
 
+_AGAIN = "Build and upload the release files again with tools/release.py."
+
+
 def _refused(problem: str) -> UpdateError:
-    return UpdateError(
-        f"{problem} Publish the release again with tools/release.py."
-    )
+    return UpdateError(f"{problem} {_AGAIN}")
 
 
 def _object(value: object, what: str) -> dict[str, object]:

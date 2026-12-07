@@ -37,7 +37,23 @@ def test_every_action_is_pinned_and_keeps_no_credentials() -> None:
 
 
 def test_it_checks_the_tag_the_lock_and_the_release() -> None:
-    assert "merge-base --is-ancestor" in RELEASE
-    assert "pip-audit" in RELEASE
-    assert "tools/release.py" in RELEASE
-    assert "--publish" in RELEASE
+    lines = [line.strip() for line in RELEASE.splitlines()]
+
+    assert 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' in lines
+    assert (
+        'run: uv run --frozen --no-dev tools/release.py "$GITHUB_REF_NAME"'
+        " --publish"
+    ) in lines
+    assert any(
+        "pip-audit==2.10.1 --strict --require-hashes --disable-pip" in line
+        for line in lines
+    )
+    # Nothing may turn a failed check into a pass.
+    assert "||" not in RELEASE
+    assert "continue-on-error" not in RELEASE
+
+
+def test_no_script_takes_text_from_the_event() -> None:
+    for line in RELEASE.splitlines():
+        if "${{" in line:
+            assert re.match(r"\s*(version|group|GH_TOKEN): ", line), line
