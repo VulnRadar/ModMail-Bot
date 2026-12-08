@@ -130,7 +130,8 @@ newest source first. You may delete the `updater` folder afterwards.
 
    It builds `dist/v1.1.0/` from the tag and asks for your passphrase. It refuses
    a tag whose own `core/config.py` does not trust that key or names no update
-   owner, whose `launcher.py` is older than the release needs, or whose
+   owner, a tag that is not pushed or differs from the pushed one, whose
+   `launcher.py` is older than the release needs, or whose
    `requirements.txt` holds a package with a known vulnerability (it runs
    `pip-audit` on it, so it needs `uvx` and a network connection). To sign,
    it runs this command, which writes `release.json.sig` beside the file:

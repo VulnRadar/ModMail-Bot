@@ -57,6 +57,7 @@ def _git(repo: Path, *args: str) -> None:
 
 # The real check, kept apart from the stand-in every other test gets.
 AUDIT = release._audit  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+PUSHED = release._pushed  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +68,11 @@ def audited(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     def audit(_root: Path, tag: str) -> None:
         seen.append(tag)
 
+    def pushed(_root: Path, _tag: str) -> None:
+        return None
+
     monkeypatch.setattr(release, "_audit", audit)
+    monkeypatch.setattr(release, "_pushed", pushed)
     return seen
 
 
@@ -176,6 +181,47 @@ def test_a_release_is_built_signed_and_never_published(
     )
     signing = next(command for command in ran if "-Y" in command)
     assert signing[1:5] == ["-Y", "sign", "-n", "modmail-release"]
+
+
+@pytest.fixture
+def origin(repo: Path, tmp_path: Path) -> Path:
+    """Give the repository an origin that holds its tag v1.1.0."""
+    _git(tmp_path, "init", "--quiet", "--bare", "origin.git")
+    _git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    _git(repo, "push", "--quiet", "origin", "v1.1.0")
+    return repo
+
+
+def test_a_tag_that_is_pushed_may_be_built(origin: Path) -> None:
+    PUSHED(origin, "v1.1.0")
+
+
+def test_an_annotated_tag_that_is_pushed_may_be_built(origin: Path) -> None:
+    _git(origin, "tag", "-a", "-m", "release", "v1.1.1")
+    _git(origin, "push", "--quiet", "origin", "v1.1.1")
+
+    PUSHED(origin, "v1.1.1")
+
+
+def test_a_tag_that_is_not_pushed_is_refused(origin: Path) -> None:
+    _git(origin, "tag", "v1.2.0")
+
+    with pytest.raises(release.ReleaseError, match="not pushed"):
+        PUSHED(origin, "v1.2.0")
+
+
+def test_a_tag_moved_since_the_push_is_refused(origin: Path) -> None:
+    # What gets signed must be what the release job audited.
+    _git(origin, "commit", "--quiet", "--allow-empty", "-m", "another")
+    _git(origin, "tag", "-f", "v1.1.0")
+
+    with pytest.raises(release.ReleaseError, match="origin has it at"):
+        PUSHED(origin, "v1.1.0")
+
+
+def test_a_repository_without_an_origin_is_refused(repo: Path) -> None:
+    with pytest.raises(release.ReleaseError, match="origin"):
+        PUSHED(repo, "v1.1.0")
 
 
 def test_a_release_is_audited_before_it_is_built(

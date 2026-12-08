@@ -10,7 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   job that runs when a tag of a commit on main is pushed: it audits the lock
   file and `requirements.txt` and publishes nothing if a package has a known
   vulnerability. `tools/release.py` audits too before it builds signed files,
-  which are now added to the release of the tag. That release is the latest
+  which are now added to the release of the tag, and only for a tag that is
+  pushed. That release is the latest
   one only after its signed files are added.
 
 ## 1.0.4 - 2026-12-06

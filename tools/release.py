@@ -192,6 +192,40 @@ def _audit(root: Path, tag: str) -> None:
         raise ReleaseError(message)
 
 
+def _pushed(root: Path, tag: str) -> None:
+    # The release job audited the tag on GitHub: that is what gets signed.
+    local = _git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}")
+    found = _run(
+        "git",
+        "-C",
+        str(root),
+        "ls-remote",
+        "origin",
+        f"refs/tags/{tag}",
+        f"refs/tags/{tag}^{{}}",
+    )
+    if found.returncode != 0:
+        message = "git could not read the tags of origin."
+        raise ReleaseError(message)
+    # Each line is a commit or tag ID, a tab, and the name of the ref.
+    lines = [
+        line.partition("\t") for line in found.stdout.decode().splitlines()
+    ]
+    refs = {name: sha for sha, _, name in lines}
+    # An annotated tag lists the commit it names on a line of its own.
+    pushed = refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}")
+    if pushed is None:
+        message = f"The tag {tag} is not pushed to origin yet."
+        raise ReleaseError(message)
+    here = local.decode().strip()
+    if pushed != here:
+        message = (
+            f"The tag {tag} here is {here[:7]}, but origin has it at "
+            f"{pushed[:7]}."
+        )
+        raise ReleaseError(message)
+
+
 def _signers_of_a_usable_release(
     root: Path, tag: str, needed: int
 ) -> Sequence[str]:
@@ -327,6 +361,7 @@ def build(root: Path, tag: str, key: Path) -> list[str]:
     needed = min_launcher(pyproject)
     notes = _notes(root, tag, version)
     signers = _signers_of_a_usable_release(root, tag, needed)
+    _pushed(root, tag)
     _audit(root, tag)
     key = key.expanduser().resolve()
     if not key.is_file():
