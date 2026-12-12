@@ -1,6 +1,6 @@
 [project]
 name = "modmail"
-version = "1.0.3"
+version = "1.0.4"
 description = "VulnRadar ModMail: a Discord bot that turns direct messages into staff tickets"
 readme = "README.md"
 license = "GPL-3.0-only"
