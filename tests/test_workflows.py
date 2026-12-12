@@ -57,3 +57,19 @@ def test_no_script_takes_text_from_the_event() -> None:
     for line in RELEASE.splitlines():
         if "${{" in line:
             assert re.match(r"\s*(version|group|GH_TOKEN): ", line), line
+
+
+def test_no_step_can_be_skipped_or_forced() -> None:
+    assert "if:" not in RELEASE
+
+
+def test_the_steps_run_in_order_on_the_right_files() -> None:
+    lines = [line.strip() for line in RELEASE.splitlines()]
+
+    assert "uv export --frozen --all-groups --no-emit-project \\" in lines
+    assert '-r "$RUNNER_TEMP/requirements.txt"' in lines
+    assert (
+        RELEASE.index("merge-base")
+        < RELEASE.index("pip-audit")
+        < RELEASE.index("tools/release.py")
+    )

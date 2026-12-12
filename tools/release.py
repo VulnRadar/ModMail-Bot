@@ -31,6 +31,8 @@ sys.path.insert(0, str(ROOT))
 from core.updater import UpdateError, signature  # noqa: E402
 
 REPOSITORY = "VulnRadar/ModMail-Bot"
+# Where the release lives: a remote called origin may be a fork.
+REMOTE = f"https://github.com/{REPOSITORY}.git"
 NAMESPACE = "modmail-release"
 MAX_ARCHIVE = 50 * 1024 * 1024
 # The version CI audits with, so both give the same answer.
@@ -200,12 +202,12 @@ def _pushed(root: Path, tag: str) -> None:
         "-C",
         str(root),
         "ls-remote",
-        "origin",
+        REMOTE,
         f"refs/tags/{tag}",
         f"refs/tags/{tag}^{{}}",
     )
     if found.returncode != 0:
-        message = "git could not read the tags of origin."
+        message = f"git could not read the tags of {REMOTE}."
         raise ReleaseError(message)
     # Each line is a commit or tag ID, a tab, and the name of the ref.
     lines = [
@@ -215,12 +217,12 @@ def _pushed(root: Path, tag: str) -> None:
     # An annotated tag lists the commit it names on a line of its own.
     pushed = refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}")
     if pushed is None:
-        message = f"The tag {tag} is not pushed to origin yet."
+        message = f"The tag {tag} is not pushed to GitHub yet."
         raise ReleaseError(message)
     here = local.decode().strip()
     if pushed != here:
         message = (
-            f"The tag {tag} here is {here[:7]}, but origin has it at "
+            f"The tag {tag} here is {here[:7]}, but GitHub has it at "
             f"{pushed[:7]}."
         )
         raise ReleaseError(message)
@@ -504,12 +506,13 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT) -> int:
     advice = (
         "Check the files, then add them to the release of the tag from the"
     )
+    latest = f"gh release edit {tag} --repo {REPOSITORY} --latest"
     lines = (
         f"Built dist/{tag}. Nothing has been published.",
         f"{advice} repository root:",
         "",
-        " ".join(command),
-        f"gh release edit {tag} --repo {REPOSITORY} --latest",
+        # One line: the release only becomes the latest if the upload worked.
+        f"{' '.join(command)} && {latest}",
     )
     sys.stdout.write("\n".join(lines) + "\n")
     return 0

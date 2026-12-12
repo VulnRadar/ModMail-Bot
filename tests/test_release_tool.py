@@ -172,7 +172,8 @@ def test_a_release_is_built_signed_and_never_published(
     # The tag's release is made by the release job; the files join it.
     assert "gh release upload v1.1.0" in shown
     assert "--clobber" in shown
-    assert "gh release edit v1.1.0" in shown
+    # One line: the release only becomes the latest if the upload worked.
+    assert " && gh release edit v1.1.0" in shown
     assert shown.rstrip().endswith("--latest")
     for name in ("modmail-1.1.0.zip", "release.json", "release.json.sig"):
         assert name in shown
@@ -184,11 +185,14 @@ def test_a_release_is_built_signed_and_never_published(
 
 
 @pytest.fixture
-def origin(repo: Path, tmp_path: Path) -> Path:
-    """Give the repository an origin that holds its tag v1.1.0."""
-    _git(tmp_path, "init", "--quiet", "--bare", "origin.git")
-    _git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
-    _git(repo, "push", "--quiet", "origin", "v1.1.0")
+def origin(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Stand in for GitHub with a repository that holds the tag v1.1.0."""
+    remote = tmp_path / "github.git"
+    _git(tmp_path, "init", "--quiet", "--bare", remote.name)
+    _git(repo, "push", "--quiet", str(remote), "v1.1.0")
+    monkeypatch.setattr(release, "REMOTE", str(remote))
     return repo
 
 
@@ -198,7 +202,7 @@ def test_a_tag_that_is_pushed_may_be_built(origin: Path) -> None:
 
 def test_an_annotated_tag_that_is_pushed_may_be_built(origin: Path) -> None:
     _git(origin, "tag", "-a", "-m", "release", "v1.1.1")
-    _git(origin, "push", "--quiet", "origin", "v1.1.1")
+    _git(origin, "push", "--quiet", release.REMOTE, "v1.1.1")
 
     PUSHED(origin, "v1.1.1")
 
@@ -215,13 +219,22 @@ def test_a_tag_moved_since_the_push_is_refused(origin: Path) -> None:
     _git(origin, "commit", "--quiet", "--allow-empty", "-m", "another")
     _git(origin, "tag", "-f", "v1.1.0")
 
-    with pytest.raises(release.ReleaseError, match="origin has it at"):
+    with pytest.raises(release.ReleaseError, match="GitHub has it at"):
         PUSHED(origin, "v1.1.0")
 
 
-def test_a_repository_without_an_origin_is_refused(repo: Path) -> None:
-    with pytest.raises(release.ReleaseError, match="origin"):
+def test_a_remote_that_cannot_be_read_is_refused(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "REMOTE", str(tmp_path / "missing.git"))
+
+    with pytest.raises(release.ReleaseError, match="could not read"):
         PUSHED(repo, "v1.1.0")
+
+
+def test_the_tag_is_looked_up_in_the_repository_of_the_release() -> None:
+    # Not in whatever remote is called origin: that may be a fork.
+    assert f"https://github.com/{release.REPOSITORY}.git" == release.REMOTE
 
 
 def test_a_release_is_audited_before_it_is_built(
