@@ -16,7 +16,7 @@ _MAGIC = b"SSHSIG"
 _VERSION = (1).to_bytes(4)
 _BEGIN = b"-----BEGIN SSH SIGNATURE-----"
 _END = b"-----END SSH SIGNATURE-----"
-_AGAIN = "Publish the release again with tools/release.py."
+_AGAIN = "Build and upload the release files again with tools/release.py."
 
 
 def _strings(data: bytes, count: int) -> list[bytes]:

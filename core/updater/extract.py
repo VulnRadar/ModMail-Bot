@@ -24,7 +24,9 @@ type _Entries = list[tuple[zipfile.ZipInfo, list[str]]]
 
 def _refused(problem: str) -> UpdateError:
     message = f"The release archive was refused: {problem}."
-    message += " Publish the release again with tools/release.py."
+    message += (
+        " Build and upload the release files again with tools/release.py."
+    )
     return UpdateError(message)
 
 
@@ -202,7 +204,7 @@ def unpack(archive: Path, destination: Path, version: str) -> None:
         ValueError,
     ) as error:
         message = (
-            f"The release archive could not be unpacked ({error}). Publish "
-            "the release again with tools/release.py."
+            f"The release archive could not be unpacked ({error}). Build and "
+            "upload the release files again with tools/release.py."
         )
         raise UpdateError(message) from error

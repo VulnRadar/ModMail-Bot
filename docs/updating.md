@@ -110,7 +110,19 @@ newest source first. You may delete the `updater` folder afterwards.
    git push origin v1.1.0
    ```
 
-5. Build and sign:
+   The push starts the release job (`.github/workflows/release.yml`). It checks
+   that the tag is on `main`, audits the lock file and `requirements.txt` with
+   `pip-audit`, and makes the GitHub release, whose text is that version's
+   changelog section. It makes no release when a package has a known
+   vulnerability: fix the package and tag a new version, because tags cannot
+   be moved. If the job failed for another reason, such as a service being down,
+   run it again from the Actions tab: the tag stays valid. Push one tag at a
+   time, because GitHub starts no job when more than three arrive together.
+   The release is not marked as the latest one, so a bot that is only uploaded
+   by hand, or a release that is never signed, changes nothing for Discord
+   updates.
+
+5. To install the release from Discord, build and sign it:
 
    ```bash
    uv run tools/release.py v1.1.0 --key ~/.ssh/modmail-release
@@ -118,7 +130,10 @@ newest source first. You may delete the `updater` folder afterwards.
 
    It builds `dist/v1.1.0/` from the tag and asks for your passphrase. It refuses
    a tag whose own `core/config.py` does not trust that key or names no update
-   owner, or whose `launcher.py` is older than the release needs. To sign,
+   owner, a tag that is not pushed or differs from the pushed one, whose
+   `launcher.py` is older than the release needs, or whose
+   `requirements.txt` holds a package with a known vulnerability (it runs
+   `pip-audit` on it, so it needs `uvx` and a network connection). To sign,
    it runs this command, which writes `release.json.sig` beside the file:
 
    ```bash
@@ -128,8 +143,10 @@ newest source first. You may delete the `updater` folder afterwards.
    The key must be Ed25519 and the namespace must be `modmail-release`: the bot
    refuses anything else. Keep the default `sha512` hash.
 
-6. Run the `gh release create` command the tool prints. The tool itself never
-   publishes. The release has exactly three files: `modmail-1.1.0.zip`,
+6. Run the two `gh` commands the tool prints, once the job has made the
+   release: the first uploads the files, the second makes it the latest release,
+   which is the one bots update from. The tool itself never publishes. The release has exactly three
+   files: `modmail-1.1.0.zip`,
    `release.json` and `release.json.sig`. Do not add others.
 
 ## Installing an update
@@ -192,7 +209,8 @@ say so.
 | No trusted key configured | Add the public key to `UPDATE_SIGNERS` and upload the full source. If a release is installed, delete `updater/state.json`. Restart |
 | Signed by a key that is not in `UPDATE_SIGNERS` | Sign with a trusted key, or follow [Changing keys](#changing-keys) |
 | GitHub answered 401, 403 or 404 | Replace the token or fix its access. 404 also means no release is published |
-| The release has the wrong title or files | Publish it again with the printed command |
+| The release has the wrong files | Upload the files again with the printed command |
+| The release has the wrong title | `gh release edit <tag> --title <tag>` |
 | Needs a newer `launcher.py` | Upload the new `launcher.py` by hand, restart, install again |
 | pip failed | Read the console. Every package needs a wheel for Python 3.12 on Linux. Check free disk space |
 | An update was rolled back | Read the error in the log channel. If the cause has passed, install again; otherwise publish a fixed, higher version |

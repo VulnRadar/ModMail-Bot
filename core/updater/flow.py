@@ -112,7 +112,8 @@ async def find_update(
     if found.version != version:
         message = (
             f"release.json is for version {found.version}, but the release "
-            f"is tagged v{version}. Publish it again with tools/release.py."
+            f"is tagged v{version}. Build and upload its files again with "
+            "tools/release.py."
         )
         raise UpdateError(message)
     return Release(found, assets[archive])

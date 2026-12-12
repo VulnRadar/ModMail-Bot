@@ -55,6 +55,27 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
+# The real check, kept apart from the stand-in every other test gets.
+AUDIT = release._audit  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+PUSHED = release._pushed  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.fixture(autouse=True)
+def audited(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Skip the network: a release is audited by the tests below."""
+    seen: list[str] = []
+
+    def audit(_root: Path, tag: str) -> None:
+        seen.append(tag)
+
+    def pushed(_root: Path, _tag: str) -> None:
+        return None
+
+    monkeypatch.setattr(release, "_audit", audit)
+    monkeypatch.setattr(release, "_pushed", pushed)
+    return seen
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Make a repository with a tagged version 1.1.0."""
@@ -148,9 +169,12 @@ def test_a_release_is_built_signed_and_never_published(
     notes = (out / "notes.md").read_text(encoding="utf-8")
     assert notes == "### Added\n\n- The thing in this release.\n"
     shown = capsys.readouterr().out
-    assert "gh release create v1.1.0" in shown
-    assert "--title v1.1.0" in shown
-    assert "--notes-file" in shown
+    # The tag's release is made by the release job; the files join it.
+    assert "gh release upload v1.1.0" in shown
+    assert "--clobber" in shown
+    # One line: the release only becomes the latest if the upload worked.
+    assert " && gh release edit v1.1.0" in shown
+    assert shown.rstrip().endswith("--latest")
     for name in ("modmail-1.1.0.zip", "release.json", "release.json.sig"):
         assert name in shown
     assert all(
@@ -158,6 +182,263 @@ def test_a_release_is_built_signed_and_never_published(
     )
     signing = next(command for command in ran if "-Y" in command)
     assert signing[1:5] == ["-Y", "sign", "-n", "modmail-release"]
+
+
+@pytest.fixture
+def origin(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Stand in for GitHub with a repository that holds the tag v1.1.0."""
+    remote = tmp_path / "github.git"
+    _git(tmp_path, "init", "--quiet", "--bare", remote.name)
+    _git(repo, "push", "--quiet", str(remote), "v1.1.0")
+    monkeypatch.setattr(release, "REMOTE", str(remote))
+    return repo
+
+
+def test_a_tag_that_is_pushed_may_be_built(origin: Path) -> None:
+    PUSHED(origin, "v1.1.0")
+
+
+def test_an_annotated_tag_that_is_pushed_may_be_built(origin: Path) -> None:
+    _git(origin, "tag", "-a", "-m", "release", "v1.1.1")
+    _git(origin, "push", "--quiet", release.REMOTE, "v1.1.1")
+
+    PUSHED(origin, "v1.1.1")
+
+
+def test_a_tag_that_is_not_pushed_is_refused(origin: Path) -> None:
+    _git(origin, "tag", "v1.2.0")
+
+    with pytest.raises(release.ReleaseError, match="not pushed"):
+        PUSHED(origin, "v1.2.0")
+
+
+def test_a_tag_moved_since_the_push_is_refused(origin: Path) -> None:
+    # What gets signed must be what the release job audited.
+    _git(origin, "commit", "--quiet", "--allow-empty", "-m", "another")
+    _git(origin, "tag", "-f", "v1.1.0")
+
+    with pytest.raises(release.ReleaseError, match="GitHub has it at"):
+        PUSHED(origin, "v1.1.0")
+
+
+def test_a_remote_that_cannot_be_read_is_refused(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "REMOTE", str(tmp_path / "missing.git"))
+
+    with pytest.raises(release.ReleaseError, match="could not read"):
+        PUSHED(repo, "v1.1.0")
+
+
+def test_the_tag_is_looked_up_in_the_repository_of_the_release() -> None:
+    # Not in whatever remote is called origin: that may be a fork.
+    assert f"https://github.com/{release.REPOSITORY}.git" == release.REMOTE
+
+
+def test_a_release_is_audited_before_it_is_built(
+    repo: Path, tmp_path: Path, audited: list[str]
+) -> None:
+    key, public = make_key(tmp_path)
+    _trust(repo, public)
+
+    assert _cut(repo, key) == 0
+
+    assert audited == ["v1.1.0"]
+
+
+def test_a_release_with_a_known_vulnerability_is_not_built(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    key, public = make_key(tmp_path)
+    _trust(repo, public)
+
+    def refuse(_root: Path, _tag: str) -> None:
+        message = "pip-audit found a known vulnerability."
+        raise release.ReleaseError(message)
+
+    monkeypatch.setattr(release, "_audit", refuse)
+
+    assert _cut(repo, key) == 1
+
+    assert "pip-audit found" in capsys.readouterr().err
+    assert not (repo / "dist").exists()
+
+
+@pytest.mark.parametrize(("code", "refused"), [(0, False), (1, True)])
+def test_the_audit_checks_the_requirements_of_the_tag(
+    code: int,
+    refused: bool,
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[tuple[str, ...], str]] = []
+    real = release._run  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    def audit(
+        program: str, *arguments: str
+    ) -> subprocess.CompletedProcess[bytes]:
+        if program != "uvx":
+            return real(program, *arguments)
+        file = Path(arguments[arguments.index("-r") + 1])
+        asked.append(((program, *arguments), file.read_text("utf-8")))
+        return subprocess.CompletedProcess([], code)
+
+    monkeypatch.setattr(release, "_run", audit)
+    # The working tree changes after the tag: only the tag counts.
+    (repo / "requirements.txt").write_text("something else\n")
+
+    if refused:
+        with pytest.raises(release.ReleaseError, match="never ships"):
+            AUDIT(repo, "v1.1.0")
+    else:
+        AUDIT(repo, "v1.1.0")
+
+    ((command, text),) = asked
+    assert text == "# nothing to install\n"
+    assert command[0] == "uvx"
+    assert "pip-audit==2.10.1" in command
+    assert {"--strict", "--require-hashes", "--disable-pip"} <= set(command)
+
+
+def _publishing(
+    monkeypatch: pytest.MonkeyPatch, code: int = 0
+) -> list[tuple[list[str], str]]:
+    """Record the gh commands instead of running them."""
+    made: list[tuple[list[str], str]] = []
+    real = release._run  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    def run(
+        program: str, *arguments: str
+    ) -> subprocess.CompletedProcess[bytes]:
+        if program != "gh":
+            return real(program, *arguments)
+        notes = Path(arguments[arguments.index("--notes-file") + 1])
+        made.append(([program, *arguments], notes.read_text("utf-8")))
+        return subprocess.CompletedProcess([], code)
+
+    monkeypatch.setattr(release, "_run", run)
+    return made
+
+
+def test_publishing_audits_and_then_makes_the_release(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    audited: list[str],
+) -> None:
+    made = _publishing(monkeypatch)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 0
+
+    assert audited == ["v1.1.0"]
+    ((command, notes),) = made
+    assert command == [
+        "gh",
+        "release",
+        "create",
+        "v1.1.0",
+        "--repo",
+        release.REPOSITORY,
+        "--verify-tag",
+        "--title",
+        "v1.1.0",
+        "--notes-file",
+        command[command.index("--notes-file") + 1],
+        # Without files it must not become the release a bot updates from.
+        "--latest=false",
+    ]
+    assert notes == "### Added\n\n- The thing in this release.\n"
+    assert "Published v1.1.0." in capsys.readouterr().out
+    assert not (repo / "dist").exists()
+
+
+def test_only_gh_gets_the_github_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pip-audit fetches its own packages: they must never see the token.
+    seen: dict[str, dict[str, str] | None] = {}
+
+    def record(
+        command: list[str], **options: dict[str, str] | None
+    ) -> subprocess.CompletedProcess[bytes]:
+        seen[Path(command[0]).stem] = options.get("env")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("GH_TOKEN", "first-value")
+    monkeypatch.setenv("GITHUB_TOKEN", "second-value")
+
+    def which(program: str) -> str:
+        return f"/bin/{program}"
+
+    monkeypatch.setattr(shutil, "which", which)
+    monkeypatch.setattr(subprocess, "run", record)
+
+    release._run("uvx", "pip-audit")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    release._run("gh", "release", "list")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    audit_env = seen["uvx"]
+    assert audit_env is not None
+    assert "GH_TOKEN" not in audit_env
+    assert "GITHUB_TOKEN" not in audit_env
+    assert seen["gh"] is None
+
+
+def test_a_vulnerable_release_is_not_published(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    made = _publishing(monkeypatch)
+
+    def refuse(_root: Path, _tag: str) -> None:
+        message = "pip-audit found a known vulnerability."
+        raise release.ReleaseError(message)
+
+    monkeypatch.setattr(release, "_audit", refuse)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 1
+
+    assert not made
+    assert "pip-audit found" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tag", ["v9.9.9", "1.1.0"])
+def test_only_a_real_tag_is_published(
+    tag: str, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = _publishing(monkeypatch)
+
+    assert release.main([tag, "--publish"], root=repo) == 1
+
+    assert not made
+
+
+def test_a_failed_publish_is_reported(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _publishing(monkeypatch, code=1)
+
+    assert release.main(["v1.1.0", "--publish"], root=repo) == 1
+
+    assert "was not published" in capsys.readouterr().err
+
+
+def test_a_release_is_made_with_a_key_or_published_not_both(
+    repo: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(SystemExit):
+        release.main(
+            ["v1.1.0", "--publish", "--key", str(tmp_path)], root=repo
+        )
+    with pytest.raises(SystemExit):
+        release.main(["v1.1.0"], root=repo)
 
 
 @pytest.mark.parametrize(
