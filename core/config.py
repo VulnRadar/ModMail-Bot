@@ -37,7 +37,7 @@ OWNER_IDS: set[int] = {
 }
 
 FOOTER_TEXT: str = (
-    "VulnRadar ModMail | Made by RejectModders | Hosted by WSLATL"
+    "VulnRadar ModMail | Made by RejectModders | Operated by WSLATL LLC"
 )
 MAIN_COLOR: int = 0x5865F2  # Discord blurple
 SUCCESS_COLOR: int = 0x00FF00  # Green

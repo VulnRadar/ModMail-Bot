@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+### Changed
+
+- The README and the line under every card say that WSLATL LLC operates
+  VulnRadar.
+
 ### Security
 
 - The checks audit the packages every day, not weekly. A release is made by a
