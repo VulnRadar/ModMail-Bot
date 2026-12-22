@@ -4,7 +4,8 @@ The Discord bot behind support at [VulnRadar](https://vulnradar.dev). People
 send the bot a direct message, staff answer from a ticket channel, and closed
 tickets appear on the [ModMail dashboard](https://modmail.vulnradar.dev).
 
-Made by RejectModders. Hosted by WSLATL.
+Made by RejectModders for VulnRadar, operated by WSLATL LLC (a Missouri limited
+liability company, doing business as VulnRadar).
 
 ## What it does
 
