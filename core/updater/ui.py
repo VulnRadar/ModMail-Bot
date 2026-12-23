@@ -80,8 +80,14 @@ async def _reply(
     await interaction.followup.send(view=view, ephemeral=True)
 
 
+def _without_home(text: str) -> str:
+    """Leave out the folder of the server, which Discord need not show."""
+    home = _home()
+    return text.replace(str(home), ".") if home else text
+
+
 def _unchanged(reason: object) -> str:
-    shown = clip(neutralize(str(reason)), _ERROR_LIMIT)
+    shown = clip(neutralize(_without_home(str(reason))), _ERROR_LIMIT)
     return f"{shown}\nNothing was changed."
 
 
@@ -467,8 +473,8 @@ def _report_text(path: Path) -> str:
     data = cast(
         "dict[str, object]", json.loads(path.read_text(encoding="utf-8"))
     )
-    text = str(data["message"])[:1000]
-    errors = str(data.get("stderr") or "")
+    text = _without_home(str(data["message"]))[:1000]
+    errors = _without_home(str(data.get("stderr") or ""))
     if errors:
         # Kept inside one code block that fits in one message.
         tail = errors.replace("```", "'''")[-2700:]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from asyncpg import ConnectionDoesNotExistError, Pool, connection, protocol
 
@@ -145,6 +145,44 @@ class BasePool(Pool):
             *args,
             timeout=timeout,
             record_class=record_class,
+        )
+
+    @override
+    async def fetchval(
+        self,
+        query: str,
+        *args: object,
+        column: int = 0,
+        timeout: float | None = None,
+    ) -> object:
+        """
+        Fetch a single value for the given query.
+
+        Parameters
+        ----------
+        query : str
+            The SQL query to execute.
+        *args : object
+            Positional arguments for the query.
+        column : int, optional
+            Which column of the record to return, by default the first.
+        timeout : float | None, optional
+            Timeout for the fetch, by default None.
+
+        Returns
+        -------
+        object
+            The value, or None if there is no record.
+        """
+        return cast(
+            "object",
+            await self.__retry_once(
+                super().fetchval,  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]  # no types
+                query,
+                *args,
+                column=column,
+                timeout=timeout,
+            ),
         )
 
 

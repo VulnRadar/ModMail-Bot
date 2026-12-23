@@ -358,7 +358,9 @@ async def test_confirming_installs_and_restarts_through_the_launcher(
 
 
 async def test_a_failed_install_keeps_running(panel: Panel) -> None:
-    panel.install.side_effect = UpdateError("pip failed. Try again.")
+    panel.install.side_effect = UpdateError(
+        f"pip failed. Try again. No space in {panel.home}."
+    )
     interaction = panel.interaction()
     await ui.install(panel.bot, interaction)
     press = panel.interaction()
@@ -368,6 +370,7 @@ async def test_a_failed_install_keeps_running(panel: Panel) -> None:
     assert "pip failed. Try again." in _replies(press)
     assert "Nothing was changed" in _replies(press)
     assert "pip failed" in panel.logged()
+    assert str(panel.home) not in _replies(press) + panel.logged()
     assert panel.bot.exit_code == 0
     panel.bot.close.assert_not_awaited()
 

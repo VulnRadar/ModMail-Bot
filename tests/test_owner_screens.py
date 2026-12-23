@@ -60,12 +60,18 @@ def database(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 STATEMENTS = {
     "perm": (
-        "INSERT INTO perm_blacklist (user_id, reason) VALUES ($1, $2)",
+        (
+            "INSERT INTO perm_blacklist (user_id, reason) VALUES ($1, $2) "
+            "ON CONFLICT DO NOTHING"
+        ),
         "DELETE FROM perm_blacklist WHERE user_id = $1",
         "SELECT user_id, reason FROM perm_blacklist",
     ),
     "misc": (
-        "INSERT INTO misc_blacklist (user_id, reason) VALUES ($1, $2)",
+        (
+            "INSERT INTO misc_blacklist (user_id, reason) VALUES ($1, $2) "
+            "ON CONFLICT DO NOTHING"
+        ),
         "DELETE FROM misc_blacklist WHERE user_id = $1",
         "SELECT user_id, reason FROM misc_blacklist",
     ),
