@@ -154,6 +154,24 @@ async def test_a_report_is_posted_once(bot: MagicMock, home: Path) -> None:
     assert not path.exists()
 
 
+async def test_a_report_leaves_out_the_folders_of_the_server(
+    bot: MagicMock, home: Path
+) -> None:
+    release = home / "updater" / "releases" / "1.1.0" / "main.py"
+    _write_report(
+        home,
+        message=f"Update 1.1.0 could not be started ({release}).",
+        stderr=f'File "{release}", line 3, in main',
+    )
+
+    await ui.announce_startup(bot)
+
+    (posted,) = _sent(bot)
+    assert str(home) not in posted
+    assert posted.count("main.py") == 2
+    assert "line 3, in main" in posted
+
+
 async def test_a_long_report_fits_in_one_message(
     bot: MagicMock, home: Path
 ) -> None:

@@ -80,7 +80,10 @@ class Blacklist(NamedTuple):
 
 PERMANENT = Blacklist(
     find="SELECT user_id FROM perm_blacklist WHERE user_id = $1",
-    add="INSERT INTO perm_blacklist (user_id, reason) VALUES ($1, $2)",
+    add=(
+        "INSERT INTO perm_blacklist (user_id, reason) VALUES ($1, $2) "
+        "ON CONFLICT DO NOTHING"
+    ),
     remove="DELETE FROM perm_blacklist WHERE user_id = $1",
     fetch="SELECT user_id, reason FROM perm_blacklist",
     prefix="Permanently ",
@@ -103,7 +106,10 @@ PERMANENT = Blacklist(
 
 MISC = Blacklist(
     find="SELECT user_id FROM misc_blacklist WHERE user_id = $1",
-    add="INSERT INTO misc_blacklist (user_id, reason) VALUES ($1, $2)",
+    add=(
+        "INSERT INTO misc_blacklist (user_id, reason) VALUES ($1, $2) "
+        "ON CONFLICT DO NOTHING"
+    ),
     remove="DELETE FROM misc_blacklist WHERE user_id = $1",
     fetch="SELECT user_id, reason FROM misc_blacklist",
     prefix="Misc ",

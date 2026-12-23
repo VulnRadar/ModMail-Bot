@@ -1,5 +1,6 @@
 """Opening a ticket: the screens, the header and the notices."""
 
+import asyncio
 from datetime import UTC, datetime
 from typing import final
 from unittest.mock import AsyncMock, MagicMock
@@ -224,6 +225,27 @@ async def test_confirming_opens_a_ticket(
     flow.relay.assert_awaited_once_with(flow.channel, flow.initial)
     flow.initial.add_reaction.assert_awaited_once_with("✅")
     CoolDown.reset.assert_called_once()  # pyright: ignore[reportFunctionMemberAccess]
+
+
+async def test_two_confirmations_at_once_open_one_ticket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+
+    async def create(**_: object) -> MagicMock:
+        await asyncio.sleep(0)  # the other confirmation gets its turn
+        flow.channel.guild.text_channels.append(flow.channel)
+        return flow.channel
+
+    flow.category.create_text_channel.side_effect = create
+    # One stand-in plays both presses, so it may be answered twice.
+    flow.chosen.response.defer = AsyncMock()
+    flow.answer.response.defer = AsyncMock()
+
+    await asyncio.gather(flow.run(), flow.run())
+
+    assert flow.category.create_text_channel.await_count == 1
+    assert flow.relay.await_count == 2
 
 
 async def test_cancelling_opens_nothing(

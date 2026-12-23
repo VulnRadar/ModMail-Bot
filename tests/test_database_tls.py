@@ -11,6 +11,7 @@ import backend.base_pg
 import core.utils
 from backend.base_db import BaseData
 from backend.base_pg import create_base_pool
+from core.blacklist import MISC, PERMANENT, Blacklist
 
 
 @pytest.mark.parametrize(
@@ -65,6 +66,30 @@ async def test_a_lost_connection_is_retried_on_the_same_pool(
     assert query.await_count == 2
     another.assert_not_called()
     assert BaseData.db_connection is pool
+
+
+async def test_a_single_value_is_retried_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pool = create_base_pool(host="127.0.0.1")
+    query = AsyncMock(
+        side_effect=[asyncpg.ConnectionDoesNotExistError("gone"), 41]
+    )
+    monkeypatch.setattr(asyncpg.Pool, "fetchval", query)
+    monkeypatch.setattr(
+        backend.base_pg, "asyncio", SimpleNamespace(sleep=AsyncMock())
+    )
+
+    assert await pool.fetchval("SELECT COUNT(*) FROM tickets") == 41
+
+    assert query.await_count == 2
+
+
+@pytest.mark.parametrize("blacklist", [PERMANENT, MISC])
+def test_adding_to_a_blacklist_may_run_twice(blacklist: Blacklist) -> None:
+    # The connection can be lost after the row is written: the second try
+    # must not fail on the row of the first.
+    assert blacklist.add.endswith("ON CONFLICT DO NOTHING")
 
 
 async def test_a_second_lost_connection_is_raised(

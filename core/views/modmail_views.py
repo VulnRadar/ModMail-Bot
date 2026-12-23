@@ -160,7 +160,9 @@ class TicketOptionsView(BaseLayout):
             interaction=interaction,
         )
         if confirm.value == "confirm":
-            await self._open_ticket(interaction.user, ticket_type)
+            # One at a time for a user, so two presses open one ticket.
+            async with delivery_lock(interaction.user.id):
+                await self._open_ticket(interaction.user, ticket_type)
 
     async def _open_ticket(
         self, user: discord.User | discord.Member, ticket_type: str

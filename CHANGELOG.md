@@ -9,8 +9,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - The README and the line under every card say that WSLATL LLC operates
   VulnRadar.
 
+### Fixed
+
+- Confirming twice at the same moment opens one ticket, not two.
+- A lost database connection no longer makes a blacklist entry fail that was
+  already saved, and counting tickets is tried again too.
+
 ### Security
 
+- Reports of failed and rolled back updates leave out the folder of the
+  server.
 - The checks audit the packages every day, not weekly. A release is made by a
   job that runs when a tag of a commit on main is pushed: it audits the lock
   file and `requirements.txt` and publishes nothing if a package has a known
