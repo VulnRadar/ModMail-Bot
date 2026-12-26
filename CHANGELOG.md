@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## 1.0.5 - 2026-12-26
 
 ### Changed
 
@@ -26,6 +26,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   which are now added to the release of the tag, and only for a tag that is
   pushed. That release is the latest
   one only after its signed files are added.
+
+### Installing
+
+- Needs Python 3.12 and PostgreSQL. Keep a copy of the files on the server first.
+- Upload the source over the old files, including `launcher.py`, and keep
+  `.env`. Restart. Commands, packages and the database need no change.
+  `launcher.py` is the same as in 1.0.4, but coming from an older version it has
+  to be uploaded by hand.
+- This release has no signed files, so `/owner update` cannot install it. Signed
+  releases are set up as described in `docs/updating.md`.
+
+### Rolling back
+
+- Upload the copy you kept and restart. The database needs no change.
 
 ## 1.0.4 - 2026-12-06
 
