@@ -12,7 +12,7 @@ from core.cog import BaseCog
 from core.config import MODMAIL_SERVER_ID
 from core.cooldown import CoolDown
 from core.emojis import GREEN_CHECK
-from core.functions.owner_cmds import is_blacklisted_message
+from core.functions.owner_cmds import is_blacklisted_user
 from core.tickets import (
     delivery_lock,
     find_ticket_channel,
@@ -72,13 +72,13 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
             if not guild:
                 return
             modmail_channel = find_ticket_channel(guild, user.id)
-            if modmail_channel:
+            if modmail_channel and not await is_blacklisted_user(user.id):
                 async with modmail_channel.typing():
                     pass
 
         elif isinstance(channel, discord.TextChannel):
             member = self._ticket_member(channel)
-            if member:
+            if member and not await is_blacklisted_user(user.id):
                 async with member.typing():
                     pass
 
@@ -99,7 +99,7 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
         if (
             before.author.bot
             or self.bot.user is None
-            or await is_blacklisted_message(after)
+            or await is_blacklisted_user(after.author.id)
         ):
             return
 
@@ -152,7 +152,7 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
 
     async def _from_user(self, message: discord.Message) -> None:
         """Handle a direct message: relay it, or offer to open a ticket."""
-        if await is_blacklisted_message(message):
+        if await is_blacklisted_user(message.author.id):
             await self._tell_blacklisted(message)
             return
 
@@ -225,7 +225,7 @@ class ModMailHandler(BaseCog, name="ModMail Handler"):
     ) -> None:
         """Relay what is written in a ticket channel to its user."""
         user_id = ticket_user_id(channel)
-        if user_id is None or await is_blacklisted_message(message):
+        if user_id is None or await is_blacklisted_user(message.author.id):
             return
         if is_closing(channel.id):
             await channel.send(

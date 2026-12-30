@@ -24,7 +24,7 @@ async def test_a_run_of_messages_draws_one_notice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        modmail_handler, "is_blacklisted_message", AsyncMock(return_value=True)
+        modmail_handler, "is_blacklisted_user", AsyncMock(return_value=True)
     )
     monkeypatch.setattr("core.cooldown.cooldown_data", {"users": {}})
     handler = modmail_handler.ModMailHandler(MagicMock())

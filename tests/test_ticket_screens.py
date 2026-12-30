@@ -1,6 +1,7 @@
 """Opening a ticket: the screens, the header and the notices."""
 
 import asyncio
+import contextlib
 from datetime import UTC, datetime
 from typing import final
 from unittest.mock import AsyncMock, MagicMock
@@ -242,10 +243,79 @@ async def test_two_confirmations_at_once_open_one_ticket(
     flow.chosen.response.defer = AsyncMock()
     flow.answer.response.defer = AsyncMock()
 
-    await asyncio.gather(flow.run(), flow.run())
+    async def from_another_message() -> None:
+        flow.start = TicketOptionsView(flow.bot, _initial())
+        await flow.run()
+
+    await asyncio.gather(flow.run(), from_another_message())
 
     assert flow.category.create_text_channel.await_count == 1
     assert flow.relay.await_count == 2
+
+
+async def test_choosing_twice_counts_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.chosen.response.defer = AsyncMock()
+
+    await flow.run()
+    await flow.run()
+
+    assert flow.chosen.response.defer.await_count == 2
+    flow.chosen.followup.send.assert_awaited_once()
+    flow.relay.assert_awaited_once()
+
+
+async def test_a_menu_that_cannot_be_disabled_does_not_end_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    flow.start.message = MagicMock()
+    flow.start.message.edit = AsyncMock(side_effect=refused())
+
+    await flow.start.chosen(flow.chosen, "Technical Support")
+
+    flow.relay.assert_awaited_once()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_the_ticket_waits_for_the_answer_to_a_press(
+    monkeypatch: pytest.MonkeyPatch, *, fails: bool
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    view = ConfirmDeny(flow.bot, flow.chosen.user, "Technical Support")
+    waiting: list[bool] = []
+
+    async def reply(**_: object) -> None:
+        await asyncio.sleep(0)
+        waiting.append(not view.is_finished())
+        if fails:
+            raise refused()
+
+    flow.answer.followup.send.side_effect = reply
+
+    with contextlib.suppress(discord.HTTPException):
+        await view.answer(flow.answer, "confirm")
+
+    assert waiting == [True]
+    assert view.is_finished()
+    assert view.value == "confirm"
+
+
+async def test_the_first_press_on_the_confirmation_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = _Flow(monkeypatch, "Confirm")
+    await flow.run()
+    assert flow.confirm is not None
+    late = interaction(USER_ID)
+
+    await button(flow.confirm, "Cancel").callback(late)
+
+    assert flow.confirm.value == "confirm"
+    late.response.defer.assert_awaited_once()
+    assert late.followup.send.await_count == 0
 
 
 async def test_cancelling_opens_nothing(
@@ -437,7 +507,7 @@ async def test_a_blacklisted_person_in_a_ticket_is_not_relayed(
     else:
         await world.handler.on_message(message)
 
-    world.blacklisted.assert_awaited_once_with(message)
+    world.blacklisted.assert_awaited_once_with(message.author.id)
     assert world.relay.await_count == 0
     assert channel.send.await_count == 0
     assert message.author.send.await_count == 0

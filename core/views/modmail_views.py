@@ -142,9 +142,14 @@ class TicketOptionsView(BaseLayout):
             The name of the chosen type.
         """
         await interaction.response.defer()
+        if self.is_finished():
+            return  # a type was chosen already
+        self.stop()
         self.disable_all_items()
         if self.message is not None:
-            await self.message.edit(view=self)
+            # The menu has stopped, so the confirmation must follow anyway
+            with contextlib.suppress(discord.HTTPException):
+                await self.message.edit(view=self)
 
         confirm = ConfirmDeny(self.bot, interaction.user, ticket_type)
         confirm.message = await interaction.followup.send(
@@ -324,6 +329,9 @@ class ConfirmDeny(BaseLayout):
             "confirm" or "deny".
         """
         await interaction.response.defer()
+        if self.is_finished() or self.value is not None:
+            return  # the first press counts
+        self.value = value
         if value == "deny":
             reply = notice(
                 "Request Canceled",
@@ -352,9 +360,10 @@ class ConfirmDeny(BaseLayout):
                     "respond to your request as soon as they can!"
                 ),
             )
-        await interaction.followup.send(view=reply)
-        self.value = value
-        self.stop()
+        try:
+            await interaction.followup.send(view=reply)
+        finally:
+            self.stop()  # opens the ticket, so after the reply
         self.disable_all_items()
         if interaction.message:
             await interaction.message.edit(view=self)

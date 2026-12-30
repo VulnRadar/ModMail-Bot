@@ -3,7 +3,6 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
-import discord
 import pytest
 
 from backend.base_db import BaseData
@@ -15,15 +14,8 @@ USER = 555
 LISTED = {"user_id": USER}
 
 
-def _message(user: int = USER) -> MagicMock:
-    item = MagicMock(spec=discord.Message)
-    item.author = MagicMock()
-    item.author.id = user
-    return item
-
-
 async def _check(user: int = USER) -> bool:
-    return await owner_cmds.is_blacklisted_message(_message(user))
+    return await owner_cmds.is_blacklisted_user(user)
 
 
 @pytest.fixture

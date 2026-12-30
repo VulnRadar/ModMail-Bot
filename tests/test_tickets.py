@@ -43,6 +43,29 @@ async def test_other_channels_are_ignored(
     assert not store.tickets
 
 
+@pytest.mark.parametrize("listed", [False, True])
+async def test_typing_is_not_shown_for_a_blacklisted_user(
+    monkeypatch: pytest.MonkeyPatch, *, listed: bool
+) -> None:
+    channel = ticket_channel()
+    channel.typing = MagicMock(return_value=AsyncMock())
+    world = World(channel, monkeypatch)
+    world.blacklisted.return_value = listed
+    person = channel.guild.get_member(USER_ID)
+    person.typing = MagicMock(return_value=AsyncMock())
+    private = world.direct_message().channel
+
+    await world.handler.on_typing(private, member(USER_ID), MagicMock())
+    await world.handler.on_typing(channel, member(1), MagicMock())
+
+    assert channel.typing.called is not listed
+    assert person.typing.called is not listed
+    assert [call.args for call in world.blacklisted.await_args_list] == [
+        (USER_ID,),
+        (1,),
+    ]
+
+
 @pytest.mark.parametrize(("server", "category"), NOT_TICKETS[1:])
 async def test_dm_is_not_delivered_outside_the_category(
     server: int, category: str | None, monkeypatch: pytest.MonkeyPatch
