@@ -120,4 +120,6 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
           echo "$SHA256  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose .
+          # Without the last option git leaves out what a merge commit adds.
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose \
+            --log-opts="--full-history --all --diff-filter=tuxdb --diff-merges=first-parent" .

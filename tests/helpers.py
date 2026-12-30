@@ -32,7 +32,7 @@ class World:
         self.ticket_view.return_value.wait = AsyncMock()
         self.blacklisted = AsyncMock(return_value=False)
         monkeypatch.setattr(
-            handler_module, "is_blacklisted_message", self.blacklisted
+            handler_module, "is_blacklisted_user", self.blacklisted
         )
         # The same check for presses and commands.
         self.blocked = AsyncMock(return_value=False)

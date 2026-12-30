@@ -4,7 +4,7 @@ import asyncio
 from time import monotonic
 from typing import cast
 
-from discord import Interaction, Message
+from discord import Interaction
 from discord.ext import commands
 
 from backend.base_db import BaseData
@@ -73,9 +73,9 @@ def forget_blacklist_answer(user_id: int) -> None:
     _recent.pop(user_id, None)
 
 
-async def is_blacklisted_message(message: Message) -> bool:
+async def is_blacklisted_user(user_id: int) -> bool:
     """
-    Check if the author of a message is blacklisted from using the bot.
+    Check if somebody who writes or types is blacklisted from using the bot.
 
     The answer is kept for a short while, so a change made outside the bot's
     commands takes that long to apply. Commands and buttons always ask the
@@ -83,15 +83,14 @@ async def is_blacklisted_message(message: Message) -> bool:
 
     Parameters
     ----------
-    message : Message
-        The Message object containing the user information.
+    user_id : int
+        Who writes or types.
 
     Returns
     -------
     bool
         True if the user is blacklisted, False otherwise.
     """
-    user_id = message.author.id
     known = _recent.get(user_id)
     if known is None or known[0] <= monotonic():
         if len(_recent) >= _REMEMBERED:

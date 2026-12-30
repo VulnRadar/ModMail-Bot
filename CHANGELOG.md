@@ -2,6 +2,19 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Fixed
+
+- Choosing a ticket type twice, or pressing both buttons of the confirmation,
+  counts once.
+- Typing by a blacklisted user is no longer shown on the other side of the
+  ticket.
+
+### Security
+
+- The secret scan of the checks also reads what a merge commit adds.
+
 ## 1.0.5 - 2026-12-26
 
 ### Changed
