@@ -84,11 +84,9 @@ select = [
     "BLE001",
     "D200",
     "E501",
-    "G004",
     "INP001",
     "PLR0913",
     "TRY300",
-    "TRY400",
 ]
 "cogs/commands/modmail.py" = ["INP001"]
 "cogs/commands/owner.py" = ["INP001"]

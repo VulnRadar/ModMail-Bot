@@ -25,26 +25,26 @@ async def get_next_ticket_id() -> str:
     """
     Get the next ticket ID in 0001, 0002, 0003 format.
 
+    A number does not come back after its ticket is deleted.
+
     Returns
     -------
     str
-        The next ticket ID (e.g., "0001", "0002").
+        The next ticket ID (e.g., "0001", "0002"), or "0001" if the database
+        does not answer.
     """
     try:
-        # Count existing tickets to get the next number
-        # Cast fetchval result to int | None to avoid Unknown type
-        result = cast(
-            "int | None",
+        number = cast(
+            "int",
             await BaseData.db_connection.fetchval(
-                "SELECT COUNT(*) FROM tickets"
+                "SELECT nextval('ticket_numbers')"
             ),
         )
-        count: int = 0 if result is None else result
-        next_num: int = count + 1
-        return f"{next_num:04d}"
-    except Exception as e:
-        _logger.error(f"Failed to get next ticket ID: {e}")
+    except Exception:
+        # A ticket with a number used before is better than no ticket.
+        _logger.exception("Failed to get the next ticket ID")
         return "0001"
+    return f"{number:04d}"
 
 
 async def save_closed_ticket(

@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS tickets (
   closed_at TIMESTAMPTZ NOT NULL
 );
 
+-- Numbers of new tickets. Older versions counted the stored tickets instead,
+-- so this catches up with them and skips the number an open ticket may have.
+CREATE SEQUENCE IF NOT EXISTS ticket_numbers;
+SELECT setval('ticket_numbers', stored.number + 1)
+FROM ticket_numbers, (SELECT COUNT(*) AS number FROM tickets) AS stored
+WHERE stored.number > CASE WHEN is_called THEN last_value ELSE 0 END;
+
 -- Ticket messages table
 CREATE TABLE IF NOT EXISTS ticket_messages (
   id VARCHAR(64) PRIMARY KEY,

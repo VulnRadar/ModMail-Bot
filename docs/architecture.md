@@ -92,13 +92,15 @@ it once it reports healthy and stays up, and otherwise goes back. Only
 ## Database
 
 PostgreSQL. The files in `schemas/` run at every start. They create missing
-tables and indexes and replace one function and the trigger on `users`. There are
-no migrations yet, so changing an existing table needs a manual step.
+tables, indexes and the sequence, and replace one function and the trigger on
+`users`. There are no migrations yet, so changing an existing table needs a
+manual step.
 
 | Table | Used by |
 | --- | --- |
 | `tickets`, `ticket_messages` | Bot writes, dashboard reads |
 | `perm_blacklist`, `misc_blacklist` | Bot |
+| `ticket_numbers` (sequence) | Bot |
 | `users`, `sessions`, `deletion_requests`, `activity_logs`, `admin_owners` | Dashboard, created by the bot's schema files |
 
 `tickets.id` is the Discord channel ID, and the dashboard link the bot sends
@@ -109,7 +111,7 @@ depends on it.
 - Attached files are recorded as links, which Discord expires. The files are not
   stored.
 - An edit of a message that was split over several cards is not mirrored.
-- Ticket numbers are counted from closed tickets, so two open tickets can share
-  one.
+- A ticket opened while the database does not answer gets number 0001. Tickets
+  from before the sequence may share a number.
 - The ticket category is matched by name.
 - The misc blacklist is stored but nothing checks it.

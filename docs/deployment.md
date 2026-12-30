@@ -46,8 +46,9 @@ packages with pip; its launcher needs `pip` in the Python that runs it.
 Use a login that only the bot and the dashboard know, allow the database port
 only from their hosts, and keep backups.
 
-The bot runs `schemas/` at every start. That creates missing tables and indexes,
-and replaces the `update_updated_at_column` function and the trigger on `users`.
+The bot runs `schemas/` at every start. That creates missing tables, indexes
+and a sequence, and replaces the `update_updated_at_column` function and the
+trigger on `users`.
 So the bot's login must be allowed to create tables and must own the `users`
 table and that function, or the bot fails to start.
 

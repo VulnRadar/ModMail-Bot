@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   counts once.
 - Typing by a blacklisted user is no longer shown on the other side of the
   ticket.
+- Every ticket gets a number of its own. Two open tickets could share one, and
+  numbers came back after tickets were deleted. The database gets a sequence,
+  `ticket_numbers`, which the bot creates when it starts.
 
 ### Security
 

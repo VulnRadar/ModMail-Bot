@@ -46,7 +46,15 @@ jobs:
       - run: uv run --frozen ruff check
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen basedpyright
+      # The runner brings PostgreSQL, switched off.
+      - name: Start a database for the tests
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "CREATE ROLE modmail LOGIN PASSWORD 'test'"
+          sudo -u postgres createdb --owner modmail modmail
       - run: uv run --frozen pytest
+        env:
+          TEST_DATABASE_URL: postgresql://modmail:test@localhost/modmail
 
   dependencies:
     runs-on: ubuntu-24.04
