@@ -55,7 +55,7 @@ CROSS JOIN LATERAL (
   ) AS number
   FROM tickets
 ) AS stored
-WHERE stored.number > CASE WHEN taken.is_called THEN taken.last_value ELSE 0 END;
+WHERE stored.number >= CASE WHEN taken.is_called THEN taken.last_value ELSE 1 END;
 
 -- Ticket messages table
 CREATE TABLE IF NOT EXISTS ticket_messages (

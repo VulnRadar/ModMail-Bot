@@ -106,6 +106,12 @@ async def test_numbers_catch_up_with_an_older_version(
     await _start(pool)
     assert await get_next_ticket_id() == "0008"
 
+    # And when that version's next number is also the next one here.
+    for number in range(16, 18):
+        await _save(str(number), f"user-{number}")
+    await _start(pool)
+    assert await get_next_ticket_id() == "0010"
+
 
 async def test_numbers_follow_the_highest_one_used_before(
     pool: BasePool,
