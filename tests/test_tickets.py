@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from backend.base_db import BaseData
+from backend.tickets_db import get_next_ticket_id
 from core.config import (
     MODMAIL_CATEGORY_NAME,
     MODMAIL_SERVER_ID,
@@ -121,3 +123,14 @@ async def test_who_may_close(
     assert channel.delete.await_count == int(allowed)
     refused: AsyncMock = command.response.send_message
     assert refused.await_count == int(not allowed)
+
+
+async def test_a_ticket_still_gets_a_number_without_the_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pool = MagicMock()
+    pool.fetchval = AsyncMock(side_effect=[12, OSError("gone")])
+    monkeypatch.setattr(BaseData, "db_connection", pool)
+
+    assert await get_next_ticket_id() == "0012"
+    assert await get_next_ticket_id() == "0001"
