@@ -107,6 +107,23 @@ async def test_numbers_catch_up_with_an_older_version(
     assert await get_next_ticket_id() == "0008"
 
 
+async def test_numbers_follow_the_highest_one_used_before(
+    pool: BasePool,
+) -> None:
+    await _start(pool)
+    # The others were deleted.
+    await _save("10", "user-0007")
+    await _save("11", "order-20261230")
+
+    await _start(pool)
+    assert await get_next_ticket_id() == "0009"
+
+    # A channel renamed by staff.
+    await _save("12", "bug-2026")
+    await _start(pool)
+    assert await get_next_ticket_id() == "0010"
+
+
 async def test_a_deleted_ticket_does_not_free_its_number(
     pool: BasePool,
 ) -> None:

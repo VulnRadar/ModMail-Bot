@@ -42,10 +42,20 @@ CREATE TABLE IF NOT EXISTS tickets (
 
 -- Numbers of new tickets. Older versions counted the stored tickets instead,
 -- so this catches up with them and skips the number an open ticket may have.
+-- Deleted tickets are missing from the count, so the first time the highest
+-- number in a channel name counts too. Later a renamed channel changes nothing.
 CREATE SEQUENCE IF NOT EXISTS ticket_numbers;
 SELECT setval('ticket_numbers', stored.number + 1)
-FROM ticket_numbers, (SELECT COUNT(*) AS number FROM tickets) AS stored
-WHERE stored.number > CASE WHEN is_called THEN last_value ELSE 0 END;
+FROM ticket_numbers AS taken
+CROSS JOIN LATERAL (
+  SELECT GREATEST(
+    COUNT(*),
+    MAX(substring(channel_name FROM '-([0-9]{4})$')::INTEGER)
+      FILTER (WHERE NOT taken.is_called)
+  ) AS number
+  FROM tickets
+) AS stored
+WHERE stored.number > CASE WHEN taken.is_called THEN taken.last_value ELSE 0 END;
 
 -- Ticket messages table
 CREATE TABLE IF NOT EXISTS ticket_messages (
