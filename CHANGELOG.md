@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
 
+## 1.0.6 - 2026-12-31
+
 ### Fixed
 
 - Choosing a ticket type twice, or pressing both buttons of the confirmation,
@@ -17,6 +19,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Security
 
 - The secret scan of the checks also reads what a merge commit adds.
+
+### Installing
+
+- Needs Python 3.12 and PostgreSQL. Keep a copy of the files on the server first.
+- Upload the source over the old files, including `launcher.py`, and keep
+  `.env`. Restart. Commands and packages need no change, and the bot adds the
+  new sequence to the database itself.
+  `launcher.py` is the same as in 1.0.4, but coming from an older version it has
+  to be uploaded by hand.
+- The first new ticket continues after the highest number used so far and may
+  skip one.
+- This release has no signed files, so `/owner update` cannot install it. Signed
+  releases are set up as described in `docs/updating.md`.
+
+### Rolling back
+
+- Upload the copy you kept and restart. The database needs no change: older
+  versions ignore the sequence.
 
 ## 1.0.5 - 2026-12-26
 
