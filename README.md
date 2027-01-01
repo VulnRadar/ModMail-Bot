@@ -101,7 +101,7 @@ Using VulnRadar's support bot is covered by VulnRadar's
 
 ## License
 
-Copyright (C) 2026 the VulnRadar authors. Licensed under the GNU General Public
+Copyright (C) 2026-2027 the VulnRadar authors. Licensed under the GNU General Public
 License v3.0 only. The VulnRadar name and logo are not covered by this licence.
 
 See [LICENSE](LICENSE) for the full text. If you run your own copy, use your own
