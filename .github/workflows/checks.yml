@@ -28,6 +28,8 @@ jobs:
   code:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      TEST_DATABASE_CA: /etc/ssl/certs/ssl-cert-snakeoil.pem
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,9 +48,14 @@ jobs:
       - run: uv run --frozen ruff check
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen basedpyright
-      # The runner brings PostgreSQL, switched off.
+      # The runner brings PostgreSQL, switched off and set up with this
+      # certificate, which is replaced by one that names localhost.
       - name: Start a database for the tests
         run: |
+          sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+            -keyout /etc/ssl/private/ssl-cert-snakeoil.key \
+            -out "$TEST_DATABASE_CA"
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "CREATE ROLE modmail LOGIN PASSWORD 'test'"
           sudo -u postgres createdb --owner modmail modmail

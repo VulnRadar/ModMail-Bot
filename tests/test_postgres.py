@@ -7,21 +7,31 @@ works in a schema of its own and removes it afterwards.
 
 import os
 import secrets
+import ssl
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
+from unittest.mock import MagicMock
 from urllib.parse import urlsplit
 
 import pytest
 import pytest_asyncio
+from discord import app_commands
 
 from backend.base_db import BaseData
 from backend.base_pg import BasePool, create_base_pool
 from backend.tickets_db import get_next_ticket_id, save_closed_ticket
+from cogs.commands.owner import OwnerCommands
 from core.blacklist import MISC, PERMANENT, Blacklist
+from tests.ui_helpers import interaction, shown
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 URL = os.getenv("TEST_DATABASE_URL", "")
+# The certificate of that server, made out to localhost.
+CA = os.getenv("TEST_DATABASE_CA", "")
 SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 
 pytestmark = pytest.mark.skipif(not URL, reason="needs TEST_DATABASE_URL")
@@ -178,3 +188,93 @@ async def test_the_blacklist_statements(
     await pool.execute(blacklist.remove, user_id)
 
     assert await pool.fetchrow(blacklist.find, user_id) is None
+
+
+async def test_resetting_the_sequences_goes_on_after_the_highest_id(
+    pool: BasePool,
+) -> None:
+    await _start(pool)
+    await get_next_ticket_id()
+    # Copied from another database, so the sequence does not know it.
+    await pool.execute(
+        "INSERT INTO deletion_requests (id, user_id) VALUES (41, '5')"
+    )
+    item = interaction(1)
+    item.client.owner_ids = {1}
+    command = OwnerCommands.owner_cmds.get_command("reset-sequences")
+    assert isinstance(command, app_commands.Command)
+
+    await cast("Callable[..., Awaitable[None]]", command.callback)(
+        OwnerCommands(MagicMock()), item
+    )
+
+    assert shown(item.followup.send.await_args) == (
+        "Sequences have been reset successfully."
+    )
+    request = await pool.fetchval(
+        "INSERT INTO deletion_requests (user_id) VALUES ('5') RETURNING id"
+    )
+    assert request == 42
+    # A table without rows still starts at one.
+    log = await pool.fetchval(
+        """
+        INSERT INTO activity_logs (admin_id, admin_username, action_type)
+        VALUES ('1', 'admin', 'test') RETURNING id
+        """
+    )
+    assert log == 1
+    assert await get_next_ticket_id() == "0002"
+
+
+@pytest.mark.skipif(not CA, reason="needs TEST_DATABASE_CA")
+@pytest.mark.parametrize(
+    ("setting", "host", "encrypted"),
+    [
+        ("disable", "localhost", False),
+        ("prefer", "localhost", True),
+        ("require", "localhost", True),
+        ("verify-ca", "127.0.0.1", True),
+        ("verify-full", "localhost", True),
+    ],
+)
+async def test_the_connection_is_encrypted_as_set(
+    setting: str,
+    host: str,
+    encrypted: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PGSSLROOTCERT", CA)
+
+    async with create_base_pool(
+        URL, host=host, min_size=1, max_size=1, ssl=setting
+    ) as pool:
+        assert (
+            await pool.fetchval(
+                "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
+            )
+            is encrypted
+        )
+
+
+@pytest.mark.skipif(not CA, reason="needs TEST_DATABASE_CA")
+@pytest.mark.parametrize(
+    ("setting", "host", "authority"),
+    [
+        # The certificate names another host.
+        ("verify-full", "127.0.0.1", CA),
+        # It comes from none of the authorities of the system.
+        ("verify-ca", "localhost", "/etc/ssl/certs/ISRG_Root_X1.pem"),
+    ],
+)
+async def test_a_server_that_cannot_prove_itself_is_refused(
+    setting: str,
+    host: str,
+    authority: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PGSSLROOTCERT", authority)
+
+    with pytest.raises(ssl.SSLCertVerificationError):
+        await create_base_pool(
+            URL, host=host, min_size=1, max_size=1, ssl=setting
+        )

@@ -22,7 +22,9 @@ network. Never point them, or a development bot, at the production token.
 
 `tests/test_postgres.py` runs the schema files and queries on a real PostgreSQL
 server. It is skipped unless `TEST_DATABASE_URL` names one on your own machine,
-and runs on GitHub for every pull request.
+and runs on GitHub for every pull request. Its tests of the encrypted connection
+also need `TEST_DATABASE_CA`, the file with that server's certificate, made out to
+`localhost`.
 
 Older files do not meet every rule yet. Their lint findings are listed in
 `pyproject.toml` and their type findings in `.basedpyright/baseline.json`. Do not

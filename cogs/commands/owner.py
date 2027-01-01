@@ -101,9 +101,9 @@ class OwnerCommands(BaseCog, name="Owner Commands"):
               FROM
                  information_schema.columns
               WHERE
-                 table_schema = 'public' AND
+                 table_schema = current_schema() AND
                  column_name = 'id' AND
-                 column_default LIKE 'nextval%%'
+                 column_default LIKE 'nextval%'
            )
            LOOP
               EXECUTE format('SELECT MAX(id) FROM %I', tbl_name) INTO max_id;
