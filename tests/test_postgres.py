@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 URL = os.getenv("TEST_DATABASE_URL", "")
+PORT = urlsplit(URL).port
 # The certificate of that server, made out to localhost.
 CA = os.getenv("TEST_DATABASE_CA", "")
 SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
@@ -246,7 +247,7 @@ async def test_the_connection_is_encrypted_as_set(
     monkeypatch.setenv("PGSSLROOTCERT", CA)
 
     async with create_base_pool(
-        URL, host=host, min_size=1, max_size=1, ssl=setting
+        URL, host=host, port=PORT, min_size=1, max_size=1, ssl=setting
     ) as pool:
         assert (
             await pool.fetchval(
@@ -262,7 +263,7 @@ async def test_the_connection_is_encrypted_as_set(
     [
         # The certificate names another host.
         ("verify-full", "127.0.0.1", CA),
-        # It comes from none of the authorities of the system.
+        # It comes from another authority.
         ("verify-ca", "localhost", "/etc/ssl/certs/ISRG_Root_X1.pem"),
     ],
 )
@@ -276,5 +277,5 @@ async def test_a_server_that_cannot_prove_itself_is_refused(
 
     with pytest.raises(ssl.SSLCertVerificationError):
         await create_base_pool(
-            URL, host=host, min_size=1, max_size=1, ssl=setting
+            URL, host=host, port=PORT, min_size=1, max_size=1, ssl=setting
         )
